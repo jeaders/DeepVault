@@ -70,6 +70,11 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [appending, setAppending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Stato rete: offline reale + risultati serviti dalla cache persistente.
+  const [offline, setOffline] = useState(
+    () => typeof navigator !== "undefined" && navigator.onLine === false,
+  );
+  const [stale, setStale] = useState(false);
   const [searched, setSearched] = useState(false);
   const [modalId, setModalId] = useState<string | null>(null);
   const [modalFile, setModalFile] = useState<string | null>(null);
@@ -91,6 +96,9 @@ export default function App() {
   const pendingMtRef = useRef<string | null>(null);
   // true quando il pannello dettaglio è stato aperto con pushState (per il tasto Indietro).
   const modalPushedRef = useRef(false);
+  // Ultimi parametri di ricerca, per il ripristino automatico al ritorno online.
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
 
   const sig = `${params.query}|${params.mediatype}|${params.format}|${params.language}|${params.collection}|${params.yearFrom}|${params.yearTo}|${params.sort}|${params.rows}`;
 
@@ -153,8 +161,9 @@ export default function App() {
       else setLoading(true);
       setError(null);
       try {
-        const { docs: newDocs, numFound: found } = await searchItems(p, ac.signal);
+        const { docs: newDocs, numFound: found, fromCache } = await searchItems(p, ac.signal);
         if (ac.signal.aborted) return;
+        setStale(Boolean(fromCache));
         setDocs((prev) => (append ? [...prev, ...newDocs] : newDocs));
         setNumFound(found);
       } catch (e) {
@@ -178,6 +187,25 @@ export default function App() {
     void fetchPage({ ...params, page: isNew ? 1 : params.page }, !isNew);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, params.page, searched]);
+
+  // Rileva variazioni di connettività.
+  useEffect(() => {
+    const onOnline = () => setOffline(false);
+    const onOffline = () => setOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  // Al ritorno della connessione, ricarica automaticamente se stavamo mostrando la cache.
+  useEffect(() => {
+    if (offline || !stale || !searched) return;
+    void fetchPage({ ...paramsRef.current, page: 1 }, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offline]);
 
   // Infinite scroll
   useEffect(() => {
@@ -460,6 +488,26 @@ export default function App() {
         />
       ) : (
         <main className="pb-nav mx-auto max-w-[1500px] px-4 pt-6 sm:px-6">
+          {/* Avviso offline / cache persistente */}
+          {(offline || stale) && (
+            <div className="mb-4 flex items-center gap-2.5 rounded-2xl border border-aqua-400/25 bg-white/4 px-3.5 py-2.5 text-[12.5px] text-aqua-200">
+              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                <path d="M2 8.8a16 16 0 0 1 20 0M5 12.5a11 11 0 0 1 14 0M8.5 16a6 6 0 0 1 7 0" />
+                <circle cx="12" cy="19.5" r="1" />
+              </svg>
+              <span className="min-w-0 flex-1">
+                {offline
+                  ? "Sei offline: stai vedendo i contenuti già salvati sul dispositivo."
+                  : "Connessione instabile: risultati dalla cache, verranno aggiornati automaticamente."}
+              </span>
+              <button
+                onClick={() => void fetchPage({ ...params, page: 1 }, false)}
+                className="ring-focus shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11.5px] font-medium text-slate-200 transition active:bg-white/10"
+              >
+                Riprova
+              </button>
+            </div>
+          )}
           {/* Ricerca compatta mobile */}
           <div className="mb-4 md:hidden">
             <SearchBar

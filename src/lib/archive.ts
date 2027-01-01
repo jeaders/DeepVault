@@ -1,4 +1,5 @@
 import type { FileKind, ItemFile, ItemMetadata, SearchDoc, SearchParams } from "@/types";
+import { idbGet, idbPut } from "@/lib/offline";
 
 const ADV = "https://archive.org/advancedsearch.php";
 const META = "https://archive.org/metadata";
@@ -65,8 +66,16 @@ function writeCache<T>(store: Map<string, CacheEntry<T>>, key: string, value: T)
   store.set(key, { at: Date.now(), value });
 }
 
-const searchCache = new Map<string, CacheEntry<{ docs: SearchDoc[]; numFound: number; q: string }>>();
+const searchCache = new Map<string, CacheEntry<SearchResult>>();
 const metaCache = new Map<string, CacheEntry<ItemMetadata>>();
+
+/** Risultato di ricerca; `fromCache` indica che proviene dalla cache offline. */
+export type SearchResult = {
+  docs: SearchDoc[];
+  numFound: number;
+  q: string;
+  fromCache?: boolean;
+};
 
 export const SEARCH_FIELDS = [
   "identifier",
@@ -120,7 +129,7 @@ export function buildSolrQuery(p: SearchParams): string {
 export async function searchItems(
   p: SearchParams,
   signal?: AbortSignal,
-): Promise<{ docs: SearchDoc[]; numFound: number; q: string }> {
+): Promise<SearchResult> {
   const url = new URL(ADV);
   const sp = url.searchParams;
   sp.set("q", buildSolrQuery(p));
@@ -135,30 +144,39 @@ export async function searchItems(
   const cached = readCache(searchCache, key);
   if (cached) return cached;
 
-  const res = await fetchWithRetry(key, { signal });
-  if (!res.ok) {
-    let msg = `Ricerca non riuscita (HTTP ${res.status})`;
-    try {
-      const errJson = await res.json();
-      const raw = errJson?.error || errJson?.responseHeader?.error;
-      if (typeof raw === "string") msg = raw.replace(/\[?[A-Z_]+\]?\s*/g, "").slice(0, 160);
-      else if (raw?.msg) msg = String(raw.msg).slice(0, 160);
-    } catch {
-      /* risposta non JSON */
+  try {
+    const res = await fetchWithRetry(key, { signal });
+    if (!res.ok) {
+      let msg = `Ricerca non riuscita (HTTP ${res.status})`;
+      try {
+        const errJson = await res.json();
+        const raw = errJson?.error || errJson?.responseHeader?.error;
+        if (typeof raw === "string") msg = raw.replace(/\[?[A-Z_]+\]?\s*/g, "").slice(0, 160);
+        else if (raw?.msg) msg = String(raw.msg).slice(0, 160);
+      } catch {
+        /* risposta non JSON */
+      }
+      throw new Error(msg);
     }
-    throw new Error(msg);
+    const json = await res.json();
+    if (json?.responseHeader?.status !== 0) {
+      throw new Error(json?.error?.msg || "Query non valida per il motore di ricerca.");
+    }
+    const value: SearchResult = {
+      docs: (json?.response?.docs || []) as SearchDoc[],
+      numFound: Number(json?.response?.numFound || 0),
+      q: String(json?.responseHeader?.params?.query || ""),
+    };
+    writeCache(searchCache, key, value);
+    void idbPut(`search:${key}`, value);
+    return value;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    // Rete assente o servizio in errore: ripiega sulla cache persistente.
+    const stored = await idbGet<SearchResult>(`search:${key}`);
+    if (stored) return { ...stored, fromCache: true };
+    throw error;
   }
-  const json = await res.json();
-  if (json?.responseHeader?.status !== 0) {
-    throw new Error(json?.error?.msg || "Query non valida per il motore di ricerca.");
-  }
-  const value = {
-    docs: (json?.response?.docs || []) as SearchDoc[],
-    numFound: Number(json?.response?.numFound || 0),
-    q: String(json?.responseHeader?.params?.query || ""),
-  };
-  writeCache(searchCache, key, value);
-  return value;
 }
 
 export async function getItemMetadata(
@@ -168,11 +186,19 @@ export async function getItemMetadata(
   const key = `${META}/${encodeURIComponent(identifier)}`;
   const cached = readCache(metaCache, key);
   if (cached) return cached;
-  const res = await fetchWithRetry(key, { signal });
-  if (!res.ok) throw new Error(`Impossibile leggere i metadati dell'item (HTTP ${res.status}).`);
-  const data = (await res.json()) as ItemMetadata;
-  writeCache(metaCache, key, data);
-  return data;
+  try {
+    const res = await fetchWithRetry(key, { signal });
+    if (!res.ok) throw new Error(`Impossibile leggere i metadati dell'item (HTTP ${res.status}).`);
+    const data = (await res.json()) as ItemMetadata;
+    writeCache(metaCache, key, data);
+    void idbPut(`meta:${identifier}`, data);
+    return data;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const stored = await idbGet<ItemMetadata>(`meta:${identifier}`);
+    if (stored) return stored;
+    throw error;
+  }
 }
 
 export async function countQuery(q: string, signal?: AbortSignal): Promise<number> {
