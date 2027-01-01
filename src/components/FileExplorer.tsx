@@ -3,7 +3,14 @@ import { clsx } from "clsx";
 import type { FileKind, ItemFile } from "@/types";
 import { KIND_ICON, KIND_LABEL, fileKind, fileUrl, formatBytes } from "@/lib/archive";
 
-type SortMode = "name" | "size-desc" | "size-asc" | "format";
+type SortField = "name" | "format" | "size";
+type SortDir = "asc" | "desc";
+
+const SORT_FIELDS: { field: SortField; label: string }[] = [
+  { field: "name", label: "Nome" },
+  { field: "format", label: "Formato" },
+  { field: "size", label: "Dimensione" },
+];
 
 const PAGE = 250;
 
@@ -33,7 +40,7 @@ export default function FileExplorer({
   const [formatFilter, setFormatFilter] = useState("");
   const [kindFilter, setKindFilter] = useState<FileKind | "">("");
   const [onlyOriginal, setOnlyOriginal] = useState(false);
-  const [sort, setSort] = useState<SortMode>("name");
+  const [sort, setSort] = useState<{ field: SortField; dir: SortDir }>({ field: "name", dir: "asc" });
   const [limit, setLimit] = useState(PAGE);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   // Selezione multipla + coda di download (una funzionalità tipica da PC, ora anche su mobile).
@@ -68,13 +75,15 @@ export default function FileExplorer({
       if (onlyOriginal && f.source !== "original") return false;
       return true;
     });
-    const cmp: Record<SortMode, (a: ItemFile, b: ItemFile) => number> = {
+    const cmp: Record<SortField, (a: ItemFile, b: ItemFile) => number> = {
       name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }),
-      "size-desc": (a, b) => Number(b.size || 0) - Number(a.size || 0),
-      "size-asc": (a, b) => Number(a.size || 0) - Number(b.size || 0),
       format: (a, b) => (a.format || "").localeCompare(b.format || ""),
+      size: (a, b) => Number(a.size || 0) - Number(b.size || 0),
     };
-    out = [...out].sort(cmp[sort]);
+    out = [...out].sort((a, b) => {
+      const r = cmp[sort.field](a, b);
+      return sort.dir === "asc" ? r : -r;
+    });
     return out;
   }, [files, filter, formatFilter, kindFilter, onlyOriginal, sort]);
 
@@ -103,6 +112,14 @@ export default function FileExplorer({
 
   const toggleAll = () =>
     setSelected(allSelected ? new Set() : new Set(filtered.map((f) => f.name)));
+
+  /** Tap su un'intestazione: cambia campo o inverte la direzione (asc/desc). */
+  const toggleSort = (field: SortField) =>
+    setSort((s) =>
+      s.field === field
+        ? { field, dir: s.dir === "asc" ? "desc" : "asc" }
+        : { field, dir: field === "name" ? "asc" : "desc" },
+    );
 
   /** Scarica in sequenza i file indicati, con pausa tra un file e l'altro. */
   const runQueue = async (names: string[]) => {
@@ -206,16 +223,6 @@ export default function FileExplorer({
               </option>
             ))}
           </select>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as SortMode)}
-            className="ring-focus flex-1 rounded-lg border border-white/8 bg-ink-900/70 px-2.5 py-1.5 text-[11.5px] text-slate-300 outline-none transition focus:border-gold-400/40"
-          >
-            <option value="name">Nome</option>
-            <option value="size-desc">Dimensione ↓</option>
-            <option value="size-asc">Dimensione ↑</option>
-            <option value="format">Formato</option>
-          </select>
           <button
             onClick={() => setOnlyOriginal((v) => !v)}
             className={clsx(
@@ -281,6 +288,33 @@ export default function FileExplorer({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+        {/* Intestazioni ordinabili: tap per cambiare campo o invertire la direzione. */}
+        <div className="sticky top-0 z-10 mb-1.5 flex items-center gap-1 rounded-lg border border-white/6 bg-ink-900/90 px-1 py-1 backdrop-blur">
+          {SORT_FIELDS.map(({ field, label }) => {
+            const activeField = sort.field === field;
+            return (
+              <button
+                key={field}
+                onClick={() => toggleSort(field)}
+                aria-label={`Ordina per ${label}`}
+                aria-pressed={activeField}
+                className={clsx(
+                  "ring-focus flex items-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition",
+                  field === "name" ? "flex-[2] justify-start" : "flex-1 justify-center",
+                  activeField
+                    ? "bg-gold-400/12 text-gold-100"
+                    : "text-slate-400 hover:bg-white/5 hover:text-slate-200",
+                )}
+              >
+                {label}
+                <span className={clsx("font-mono text-[10px]", !activeField && "text-slate-600")}>
+                  {activeField ? (sort.dir === "asc" ? "↑" : "↓") : "↕"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {filtered.length === 0 && (
           <p className="py-10 text-center text-[13px] text-slate-500">
             Nessun file corrisponde ai filtri correnti.
