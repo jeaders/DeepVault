@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { clsx } from "clsx";
 import { FORMAT_PRESETS, MEDIA_TYPES, SORTS } from "@/lib/archive";
+import { QUERY_OPS, appendCondition, type QueryOp } from "@/lib/query";
 import type { SearchParams } from "@/types";
 
 type Props = {
@@ -46,26 +47,39 @@ const inputCls =
 /** Costruttore visuale: compone token Solr e li concatena alla query corrente. */
 function QueryBuilder({ query, onApply }: { query: string; onApply: (q: string) => void }) {
   const [field, setField] = useState("title");
+  const [op, setOp] = useState<QueryOp>("AND");
   const [value, setValue] = useState("");
 
   const add = () => {
-    const v = value.trim().replace(/"/g, "");
-    if (!v) return;
-    const token = `${field}:"${v}"`;
-    onApply(query.trim() ? `${query.trim()} AND ${token}` : token);
+    if (!value.trim()) return;
+    onApply(appendCondition(query, op, field, value));
     setValue("");
   };
 
   return (
     <div className="space-y-2">
       <div className="grid gap-1.5">
-        <select value={field} onChange={(e) => setField(e.target.value)} className={inputCls}>
-          {BUILDER_FIELDS.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.label}
-            </option>
-          ))}
-        </select>
+        <div className="flex gap-1.5">
+          <select value={field} onChange={(e) => setField(e.target.value)} className={clsx(inputCls, "flex-1")}>
+            {BUILDER_FIELDS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+          <select
+            value={op}
+            onChange={(e) => setOp(e.target.value as QueryOp)}
+            className={clsx(inputCls, "w-24 shrink-0 font-mono")}
+            aria-label="Operatore logico"
+          >
+            {QUERY_OPS.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="flex gap-1.5">
           <input
             value={value}
@@ -107,8 +121,9 @@ function QueryBuilder({ query, onApply }: { query: string; onApply: (q: string) 
         </div>
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Ogni condizione viene aggiunta alla ricerca con <code className="font-mono text-aqua-300/80">AND</code>. Puoi
-        combinare più campi per query mirate.
+        Combina le condizioni con <code className="font-mono text-aqua-300/80">AND</code>,{" "}
+        <code className="font-mono text-aqua-300/80">OR</code> o <code className="font-mono text-aqua-300/80">NOT</code>.
+        L'anteprima sopra mostra la query Solr risultante.
       </p>
     </div>
   );
