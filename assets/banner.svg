@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="DeepVault">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#05070c"/>
+      <stop offset="1" stop-color="#0a0f1c"/>
+    </linearGradient>
+    <radialGradient id="glowV" cx="0.18" cy="0.1" r="0.85">
+      <stop offset="0" stop-color="#7c5cff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7c5cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowA" cx="0.88" cy="0.95" r="0.85">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f7e3a8"/>
+      <stop offset="1" stop-color="#e8b84b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="400" fill="url(#bg)"/>
+  <rect width="1280" height="400" fill="url(#glowV)"/>
+  <rect width="1280" height="400" fill="url(#glowA)"/>
+  <g font-family="'Space Grotesk', 'Segoe UI', system-ui, sans-serif">
+    <text x="80" y="196" font-size="98" font-weight="700" fill="#e5ecff">Deep<tspan fill="url(#gold)">Vault</tspan></text>
+    <text x="84" y="252" font-size="25" fill="#93a4c4">Explorer per Internet Archive · cerca, esplora e scarica qualsiasi file</text>
+  </g>
+  <g font-family="'JetBrains Mono', ui-monospace, monospace" fill="#5b6b8c" font-size="16">
+    <text x="84" y="322">advancedsearch · metadata · fulltext · preview · download</text>
+  </g>
+</svg>

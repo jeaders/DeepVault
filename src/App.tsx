@@ -1,0 +1,511 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import clsx from "clsx";
+import type { SearchDoc, SearchParams } from "@/types";
+import {
+  MEDIA_TYPES,
+  SORTS,
+  buildSolrQuery,
+  compactNumber,
+  extractIdentifier,
+  searchItems,
+} from "@/lib/archive";
+import Hero from "@/components/Hero";
+import Filters from "@/components/Filters";
+import ResultCard from "@/components/ResultCard";
+import ItemModal from "@/components/ItemModal";
+import SearchBar from "@/components/SearchBar";
+import { EmptyState, ErrorNote, Logo, Skeleton, Spinner } from "@/components/ui";
+
+const DEFAULT_PARAMS: SearchParams = {
+  query: "",
+  mediatype: "all",
+  format: "",
+  yearFrom: "",
+  yearTo: "",
+  sort: "-downloads",
+  page: 1,
+  rows: 24,
+};
+
+type FavEntry = SearchDoc & { savedAt: number };
+
+const FAV_KEY = "deepvault.favorites";
+const RECENT_KEY = "deepvault.recents";
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const [params, setParams] = useState<SearchParams>(DEFAULT_PARAMS);
+  const [docs, setDocs] = useState<SearchDoc[]>([]);
+  const [numFound, setNumFound] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [appending, setAppending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [searched, setSearched] = useState(false);
+  const [modalId, setModalId] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<FavEntry[]>(() => load<FavEntry[]>(FAV_KEY, []));
+  const [recents, setRecents] = useState<string[]>(() => load<string[]>(RECENT_KEY, []));
+  const [showFilters, setShowFilters] = useState(false);
+  const [showFavorites, setShowFavorites] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [queryInput, setQueryInput] = useState("");
+
+  const sigRef = useRef("");
+  const abortRef = useRef<AbortController | null>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const lastLoadRef = useRef(0);
+  const pendingMtRef = useRef<string | null>(null);
+
+  const sig = `${params.query}|${params.mediatype}|${params.format}|${params.yearFrom}|${params.yearTo}|${params.sort}|${params.rows}`;
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 260);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => localStorage.setItem(FAV_KEY, JSON.stringify(favorites)), [favorites]);
+  useEffect(() => localStorage.setItem(RECENT_KEY, JSON.stringify(recents)), [recents]);
+
+  const fetchPage = useCallback(
+    async (p: SearchParams, append: boolean) => {
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+      if (append) setAppending(true);
+      else setLoading(true);
+      setError(null);
+      try {
+        const { docs: newDocs, numFound: found } = await searchItems(p, ac.signal);
+        if (ac.signal.aborted) return;
+        setDocs((prev) => (append ? [...prev, ...newDocs] : newDocs));
+        setNumFound(found);
+      } catch (e) {
+        if (ac.signal.aborted) return;
+        setError(e instanceof Error ? e.message : "Errore inatteso durante la ricerca.");
+      } finally {
+        if (!ac.signal.aborted) {
+          setLoading(false);
+          setAppending(false);
+        }
+      }
+    },
+    [],
+  );
+
+  // Esegue la ricerca quando cambiano i filtri o la pagina
+  useEffect(() => {
+    if (!searched) return;
+    const isNew = sig !== sigRef.current;
+    if (isNew) sigRef.current = sig;
+    void fetchPage({ ...params, page: isNew ? 1 : params.page }, !isNew);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, params.page, searched]);
+
+  // Infinite scroll
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !searched) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !loading && !appending && docs.length < numFound) {
+          const now = Date.now();
+          if (now - lastLoadRef.current < 600) return;
+          lastLoadRef.current = now;
+          setParams((p) => ({ ...p, page: p.page + 1 }));
+        }
+      },
+      { rootMargin: "600px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [searched, loading, appending, docs.length, numFound]);
+
+  const pushRecent = (q: string) => {
+    setRecents((r) => [q, ...r.filter((x) => x !== q)].slice(0, 8));
+  };
+
+  const submit = (raw: string) => {
+    const value = raw.trim();
+    setShowFavorites(false);
+    const id = extractIdentifier(value);
+    if (id && !value.includes(" ")) {
+      setModalId(id);
+      return;
+    }
+    setQueryInput(value);
+    sigRef.current = "";
+    // Il mediatype può essere stato appena scelto dalla Hero (stesso click):
+    // pendingMtRef lo rende leggibile subito, evitando un valore stale nell'hash.
+    const mt = pendingMtRef.current ?? params.mediatype;
+    pendingMtRef.current = null;
+    setParams((p) => ({ ...DEFAULT_PARAMS, mediatype: mt, rows: p.rows, query: value }));
+    setSearched(true);
+    if (value) pushRecent(value);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    const hash = new URLSearchParams({ q: value, mt });
+    history.replaceState(null, "", value ? `#${hash}` : "#");
+  };
+
+  /** Applica il tipo di media scelto dalla Hero, tracciandolo per la submit immediata. */
+  const applyMediatype = (mt: string) => {
+    pendingMtRef.current = mt;
+    setParams((p) => ({ ...p, mediatype: mt }));
+  };
+
+  const patchParams = (patch: Partial<SearchParams>) => {
+    setSearched(true);
+    setShowFavorites(false);
+    setParams((p) => ({ ...p, ...patch, page: 1 }));
+  };
+
+  const resetAll = () => {
+    sigRef.current = "";
+    setParams({ ...DEFAULT_PARAMS });
+    setQueryInput("");
+    setDocs([]);
+    setNumFound(0);
+    setSearched(false);
+    setShowFavorites(false);
+    history.replaceState(null, "", "#");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const toggleFavorite = useCallback((doc: SearchDoc) => {
+    setFavorites((f) =>
+      f.some((x) => x.identifier === doc.identifier)
+        ? f.filter((x) => x.identifier !== doc.identifier)
+        : [{ ...doc, savedAt: Date.now() }, ...f],
+    );
+  }, []);
+
+  const openItem = useCallback((id: string) => setModalId(id), []);
+
+  const isFavorite = (id: string) => favorites.some((f) => f.identifier === id);
+
+  const activeSort = SORTS.find((s) => s.id === params.sort);
+  const activeType = MEDIA_TYPES.find((m) => m.id === params.mediatype);
+
+  const listDocs = showFavorites ? favorites : docs;
+
+  const hashRestore = useRef(false);
+  useEffect(() => {
+    if (hashRestore.current) return;
+    hashRestore.current = true;
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+    const q = hash.get("q");
+    const mt = hash.get("mt");
+    if (q || mt) {
+      setQueryInput(q || "");
+      sigRef.current = "";
+      setParams((p) => ({ ...p, query: q || "", mediatype: mt || "all" }));
+      setSearched(true);
+    }
+  }, []);
+
+  const skeleton = useMemo(
+    () => (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div
+            key={i}
+            className="overflow-hidden rounded-2xl border border-white/8 bg-ink-850/60"
+          >
+            <Skeleton className="aspect-[16/10] w-full rounded-none" />
+            <div className="space-y-2.5 p-3.5">
+              <Skeleton className="h-3.5 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+              <Skeleton className="h-2.5 w-full" />
+              <div className="flex gap-1.5 pt-1">
+                <Skeleton className="h-3.5 w-14" />
+                <Skeleton className="h-3.5 w-12" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    ),
+    [],
+  );
+
+  return (
+    <div className="relative min-h-screen">
+      <div className="app-bg" />
+
+      {/* Header */}
+      <header
+        className={clsx(
+          "sticky top-0 z-40 transition-all duration-300",
+          scrolled || searched
+            ? "border-b border-white/8 bg-ink-950/85 backdrop-blur-xl"
+            : "border-b border-transparent",
+        )}
+      >
+        <div className="mx-auto flex max-w-[1500px] items-center gap-4 px-4 py-3 sm:px-6">
+          <button onClick={resetAll} className="ring-focus rounded-xl" aria-label="Home">
+            <Logo />
+          </button>
+
+          <div className="ml-auto hidden max-w-xl flex-1 md:block">
+            <div className={clsx("transition-all duration-300", scrolled || searched ? "opacity-100" : "pointer-events-none opacity-0 translate-y-1")}>
+              <SearchBar
+                size="sm"
+                value={queryInput}
+                onChange={setQueryInput}
+                onSubmit={submit}
+                loading={loading}
+                recents={recents}
+                onClearRecents={() => setRecents([])}
+              />
+            </div>
+          </div>
+
+          <div className="ml-auto flex items-center gap-2 md:ml-0">
+            {favorites.length > 0 && (
+              <button
+                onClick={() => setShowFavorites((v) => !v)}
+                className={clsx(
+                  "ring-focus rounded-xl border px-3 py-2 text-[12px] font-medium transition",
+                  showFavorites
+                    ? "border-gold-400/45 bg-gold-400/12 text-gold-100"
+                    : "border-white/10 bg-white/4 text-slate-300 hover:border-gold-400/35 hover:text-gold-100",
+                )}
+              >
+                ★ <span className="font-mono">{favorites.length}</span>
+              </button>
+            )}
+            <a
+              href="https://archive.org/"
+              target="_blank"
+              rel="noreferrer"
+              className="ring-focus hidden rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-300 transition hover:border-aqua-400/40 hover:text-aqua-200 sm:block"
+            >
+              archive.org ↗
+            </a>
+          </div>
+        </div>
+      </header>
+
+      {!searched && !showFavorites ? (
+        <Hero
+          query={queryInput}
+          onQueryChange={setQueryInput}
+          onSubmit={submit}
+          loading={loading}
+          recents={recents}
+          onClearRecents={() => setRecents([])}
+          onMediatype={applyMediatype}
+          mediatype={params.mediatype}
+        />
+      ) : (
+        <main className="mx-auto max-w-[1500px] px-4 pb-24 pt-6 sm:px-6">
+          {/* Ricerca compatta mobile */}
+          <div className="mb-4 md:hidden">
+            <SearchBar
+              size="sm"
+              value={queryInput}
+              onChange={setQueryInput}
+              onSubmit={submit}
+              loading={loading}
+              recents={recents}
+              onClearRecents={() => setRecents([])}
+            />
+          </div>
+
+          {/* Toolbar */}
+          <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
+                {showFavorites ? (
+                  <h1 className="font-display text-lg font-bold text-white">★ I tuoi preferiti</h1>
+                ) : (
+                  <>
+                    <h1 className="font-display text-lg font-bold text-white">
+                      {numFound > 0 ? compactNumber(numFound) : "0"} risultati
+                    </h1>
+                    <span className="text-slate-600">·</span>
+                    <code className="truncate font-mono text-[11.5px] text-aqua-300/80" title={buildSolrQuery(params)}>
+                      {params.query || "*:*"}
+                    </code>
+                    {activeType && activeType.id !== "all" && (
+                      <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px]">
+                        {activeType.icon} {activeType.label}
+                      </span>
+                    )}
+                    {params.format && (
+                      <span className="rounded-full bg-white/5 px-2 py-0.5 font-mono text-[11px]">
+                        {params.format}
+                      </span>
+                    )}
+                    <span className="text-slate-600">·</span>
+                    <span>{activeSort?.label}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowFilters((v) => !v)}
+                className="ring-focus flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/35 lg:hidden"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                  <path d="M4 6h16M7 12h10M10 18h4" />
+                </svg>
+                Filtri
+              </button>
+              {showFavorites ? (
+                <button
+                  onClick={() => setShowFavorites(false)}
+                  className="ring-focus rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-aqua-400/40 hover:text-aqua-200"
+                >
+                  ← Torna ai risultati
+                </button>
+              ) : (
+                <button
+                  onClick={resetAll}
+                  className="ring-focus rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-rose-400/40 hover:text-rose-200"
+                >
+                  Nuova ricerca
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
+            <aside className={clsx("lg:block", showFilters ? "block" : "hidden")}>
+              <Filters params={params} setParams={patchParams} onReset={resetAll} />
+            </aside>
+
+            <div className="min-w-0">
+              {loading && !showFavorites ? (
+                skeleton
+              ) : error ? (
+                <ErrorNote message={error} />
+              ) : listDocs.length === 0 ? (
+                <EmptyState
+                  title={showFavorites ? "Nessun preferito salvato" : "Nessun risultato"}
+                  hint={
+                    showFavorites
+                      ? "Aggiungi item ai preferiti con la stella sulle card."
+                      : "Prova a semplificare la query, a cambiare tipo di media o a rimuovere il filtro sul formato."
+                  }
+                />
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                    {listDocs.map((doc, i) => (
+                      <ResultCard
+                        key={`${doc.identifier}-${i}`}
+                        doc={doc}
+                        index={i % 12}
+                        onOpen={openItem}
+                        favorite={isFavorite(doc.identifier)}
+                        onToggleFavorite={toggleFavorite}
+                      />
+                    ))}
+                  </div>
+
+                  {!showFavorites && (
+                    <div ref={sentinelRef} className="mt-6 flex flex-col items-center gap-3 py-6">
+                      {appending && (
+                        <div className="flex items-center gap-2.5 text-slate-500">
+                          <Spinner className="h-4 w-4 text-gold-300" />
+                          <span className="text-[12px]">Carico altri risultati…</span>
+                        </div>
+                      )}
+                      {!appending && docs.length < numFound && (
+                        <button
+                          onClick={() => setParams((p) => ({ ...p, page: p.page + 1 }))}
+                          className="ring-focus rounded-xl border border-white/10 bg-white/4 px-5 py-2.5 text-[13px] font-medium text-slate-200 transition hover:border-gold-400/40 hover:text-gold-100"
+                        >
+                          Carica altri risultati ({numFound - docs.length} rimanenti)
+                        </button>
+                      )}
+                      {docs.length >= numFound && numFound > 0 && (
+                        <p className="text-[12px] text-slate-600">
+                          Fine dei risultati · {docs.length} di {compactNumber(numFound)} item visualizzati
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </main>
+      )}
+
+      {!searched && (
+        <section className="mx-auto max-w-[1500px] px-4 pb-20 sm:px-6">
+          <div className="glass-soft rounded-2xl p-6">
+            <h2 className="font-display text-base font-semibold text-white">Come funziona</h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {[
+                {
+                  icon: "🔎",
+                  title: "1 · Cerca",
+                  text: "Digita parole chiave, titoli, autori oppure usa la sintassi Solr (creator:, format:, year:[]) per query chirurgiche.",
+                },
+                {
+                  icon: "🗂",
+                  title: "2 · Apri l'item",
+                  text: "Ogni risultato apre un pannello con la lista completa dei file contenuti: nome, formato, dimensione, origine e checksum.",
+                },
+                {
+                  icon: "⚡",
+                  title: "3 · Anteprima & download",
+                  text: "Ascolta audio, guarda video, sfoglia PDF e testo direttamente nel browser, poi scarica i singoli file o l'intero item via torrent.",
+                },
+              ].map((s) => (
+                <div key={s.title} className="rounded-xl border border-white/8 bg-white/3 p-4">
+                  <div className="mb-2 text-xl">{s.icon}</div>
+                  <h3 className="font-display text-[14px] font-semibold text-white">{s.title}</h3>
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">{s.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Footer */}
+      <footer className="border-t border-white/8 bg-ink-950/60">
+        <div className="mx-auto flex max-w-[1500px] flex-col gap-4 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-4">
+            <Logo className="scale-90" />
+          </div>
+          <p className="max-w-md text-[11.5px] leading-relaxed text-slate-500">
+            Interfaccia non ufficiale che interroga le API pubbliche di{" "}
+            <a
+              href="https://archive.org"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-aqua-300 hover:text-aqua-200"
+            >
+              Internet Archive
+            </a>{" "}
+            (Advanced Search, Metadata e download). Tutti i contenuti e i diritti appartengono ai
+            rispettivi uploaders e ad Internet Archive.
+          </p>
+          <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
+            {["/focus", "Esc chiude", "← → file"].map((k) => (
+              <kbd key={k} className="rounded-md border border-white/10 bg-white/4 px-2 py-1 font-mono">
+                {k}
+              </kbd>
+            ))}
+          </div>
+        </div>
+      </footer>
+
+      {modalId && <ItemModal identifier={modalId} onClose={() => setModalId(null)} />}
+    </div>
+  );
+}
