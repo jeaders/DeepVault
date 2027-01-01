@@ -2,6 +2,7 @@ import { useState } from "react";
 import { clsx } from "clsx";
 import { FORMAT_PRESETS, MEDIA_TYPES, SORTS } from "@/lib/archive";
 import { QUERY_OPS, appendCondition, type QueryOp } from "@/lib/query";
+import { type SavedView, viewSummary } from "@/lib/views";
 import type { SearchParams } from "@/types";
 
 type Props = {
@@ -9,6 +10,14 @@ type Props = {
   setParams: (patch: Partial<SearchParams>) => void;
   onApplyQuery: (q: string) => void;
   onReset: () => void;
+  /** Viste salvate dall'utente. */
+  views: SavedView[];
+  /** Salva i parametri correnti come nuova vista con il nome indicato. */
+  onSaveView: (name: string) => void;
+  /** Applica una vista salvata. */
+  onApplyView: (view: SavedView) => void;
+  /** Elimina una vista salvata per id. */
+  onDeleteView: (id: string) => void;
   /** Quando true il pannello viene mostrato dentro un bottom sheet (mobile/tablet). */
   embedded?: boolean;
 };
@@ -133,7 +142,87 @@ function QueryBuilder({ query, onApply }: { query: string; onApply: (q: string) 
   );
 }
 
-export default function Filters({ params, setParams, onApplyQuery, onReset, embedded }: Props) {
+/** Gestione delle ricerche salvate come "viste" riutilizzabili. */
+function SavedViews({
+  views,
+  onSave,
+  onApply,
+  onDelete,
+}: {
+  views: SavedView[];
+  onSave: (name: string) => void;
+  onApply: (view: SavedView) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [name, setName] = useState("");
+
+  const save = () => {
+    onSave(name);
+    setName("");
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-1.5">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              save();
+            }
+          }}
+          placeholder="nome della vista…"
+          spellCheck={false}
+          className={inputCls}
+        />
+        <button
+          onClick={save}
+          className="ring-focus shrink-0 rounded-xl px-3.5 py-2.5 text-[12px] font-semibold btn-gold transition"
+        >
+          Salva
+        </button>
+      </div>
+      {views.length > 0 ? (
+        <ul className="grid gap-1.5">
+          {views.map((v) => (
+            <li
+              key={v.id}
+              className="flex items-center gap-1.5 rounded-xl border border-white/8 bg-ink-900/50 px-2.5 py-2"
+            >
+              <button
+                onClick={() => onApply(v)}
+                className="ring-focus min-w-0 flex-1 text-left"
+                title="Applica questa vista"
+              >
+                <span className="block truncate text-[12.5px] font-medium text-slate-200">
+                  {v.name}
+                </span>
+                <span className="block truncate text-[10.5px] text-slate-500">
+                  {viewSummary(v.params)}
+                </span>
+              </button>
+              <button
+                onClick={() => onDelete(v.id)}
+                aria-label={`Elimina vista ${v.name}`}
+                className="ring-focus shrink-0 rounded-lg px-2 py-1 text-[13px] text-slate-500 transition hover:bg-white/6 hover:text-rose-300"
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Salva l'insieme di filtri e query correnti per riapplicarli con un tocco.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function Filters({ params, setParams, onApplyQuery, onReset, views, onSaveView, onApplyView, onDeleteView, embedded }: Props) {
   return (
     <div
       className={clsx(
@@ -180,6 +269,15 @@ export default function Filters({ params, setParams, onApplyQuery, onReset, embe
 
       <Section title="Costruttore di query">
         <QueryBuilder query={params.query} onApply={onApplyQuery} />
+      </Section>
+
+      <Section title="Viste salvate">
+        <SavedViews
+          views={views}
+          onSave={onSaveView}
+          onApply={onApplyView}
+          onDelete={onDeleteView}
+        />
       </Section>
 
       <Section title="Formato file">

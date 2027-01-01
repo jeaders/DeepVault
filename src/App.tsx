@@ -26,6 +26,7 @@ import TagEditor from "@/components/TagEditor";
 import Diagnostics from "@/components/Diagnostics";
 import type { CuratedCollection } from "@/lib/collections";
 import { tagChipClass } from "@/lib/tags";
+import { MAX_VIEWS, VIEWS_KEY, makeView, type SavedView } from "@/lib/views";
 import { getDiagnostics, subscribeDiagnostics } from "@/lib/monitor";
 import { useIsDesktop, useIsTabletLandscape } from "@/lib/useMediaQuery";
 import { PULL_THRESHOLD, usePullToRefresh } from "@/lib/usePullToRefresh";
@@ -89,6 +90,7 @@ export default function App() {
   const [favorites, setFavorites] = useState<FavEntry[]>(() => load<FavEntry[]>(FAV_KEY, []));
   const [hist, setHist] = useState<HistEntry[]>(() => load<HistEntry[]>(HISTORY_KEY, []));
   const [recents, setRecents] = useState<string[]>(() => load<string[]>(RECENT_KEY, []));
+  const [views, setViews] = useState<SavedView[]>(() => load<SavedView[]>(VIEWS_KEY, []));
   const [showFilters, setShowFilters] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -136,6 +138,7 @@ export default function App() {
   useEffect(() => localStorage.setItem(HISTORY_KEY, JSON.stringify(hist)), [hist]);
   useEffect(() => localStorage.setItem(RECENT_KEY, JSON.stringify(recents)), [recents]);
   useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
+  useEffect(() => localStorage.setItem(VIEWS_KEY, JSON.stringify(views)), [views]);
 
   // Mantiene aggiornato il contatore degli eventi di diagnostica.
   useEffect(() => subscribeDiagnostics((items) => setDiagCount(items.length)), []);
@@ -413,6 +416,33 @@ export default function App() {
 
   /** Esporta i risultati della ricerca corrente come JSON o CSV. */
   const exportResults = (format: ExportFormat) => exportDocs(docs, "risultati", format);
+
+  /** Salva i parametri correnti come nuova vista riutilizzabile. */
+  const saveView = useCallback((name: string) => {
+    setViews((v) => [makeView(name, paramsRef.current), ...v].slice(0, MAX_VIEWS));
+  }, []);
+
+  /** Applica una vista salvata, ripristinando filtri, query e ordinamento. */
+  const applyView = useCallback((v: SavedView) => {
+    sigRef.current = "";
+    setQueryInput(v.params.query);
+    setParams({ ...v.params });
+    setSearched(true);
+    setShowFilters(false);
+    setShowFavorites(false);
+    setShowHistory(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    history.replaceState(
+      null,
+      "",
+      `#${new URLSearchParams({ q: v.params.query, mt: v.params.mediatype })}`,
+    );
+  }, []);
+
+  /** Elimina una vista salvata. */
+  const deleteView = useCallback((id: string) => {
+    setViews((v) => v.filter((x) => x.id !== id));
+  }, []);
 
   const isFavorite = (id: string) => favorites.some((f) => f.identifier === id);
 
@@ -831,6 +861,10 @@ export default function App() {
                 setParams={patchParams}
                 onApplyQuery={applyQuery}
                 onReset={resetAll}
+                views={views}
+                onSaveView={saveView}
+                onApplyView={applyView}
+                onDeleteView={deleteView}
               />
             </aside>
 
@@ -1067,6 +1101,10 @@ export default function App() {
           setParams={patchParams}
           onApplyQuery={applyQuery}
           onReset={resetAll}
+          views={views}
+          onSaveView={saveView}
+          onApplyView={applyView}
+          onDeleteView={deleteView}
           embedded
         />
       </BottomSheet>

@@ -133,3 +133,22 @@ test("i risultati della ricerca sono esportabili in CSV", async ({ page }) => {
   ]);
   expect(download.suggestedFilename()).toMatch(/^deepvault-risultati-\d{4}-\d{2}-\d{2}\.csv$/);
 });
+
+test("una ricerca può essere salvata come vista riutilizzabile", async ({ page }) => {
+  await page.goto("/");
+  await search(page, "mozart");
+  await expect(page.getByText("Documento di prova")).toBeVisible();
+
+  // Su mobile i filtri sono in un bottom sheet: apri la barra di navigazione inferiore.
+  const filtersButton = page.getByRole("button", { name: "Filtri" });
+  if (await filtersButton.isVisible().catch(() => false)) {
+    await filtersButton.click();
+  }
+
+  await page.locator('input[placeholder="nome della vista…"]:visible').fill("La mia vista");
+  await page.locator('button:text-is("Salva"):visible').click();
+  // Su mobile la vista appare sia nella sidebar nascosta sia nel bottom sheet.
+  await expect(
+    page.getByText("La mia vista", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+});
