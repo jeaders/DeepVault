@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { clsx } from "clsx";
+
+const DEFAULT_DETENTS = [0.88];
 
 /**
  * Pannello a scomparsa dal basso (bottom sheet) in stile Material: usato su
  * smartphone/tablet per i filtri, dove il layout desktop mostra la sidebar.
  * Si chiude con il tap sul backdrop, il tasto Esc o trascinando la maniglia.
+ *
+ * Con più di un valore in `detents` (frazioni dell'altezza viewport) il pannello
+ * diventa "a scatti": trascinando cambia altezza e al rilascio si aggancia al
+ * punto più vicino (es. [0.6, 0.88] → mezzo / intero); trascinandolo sotto il
+ * minimo si chiude.
  */
 export default function BottomSheet({
   open,
@@ -11,16 +19,22 @@ export default function BottomSheet({
   title,
   children,
   footer,
+  detents = DEFAULT_DETENTS,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  detents?: number[];
 }) {
+  const snap = detents.length > 1;
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [detent, setDetent] = useState(detents.length - 1);
+  const [dragH, setDragH] = useState<number | null>(null);
   const startY = useRef<number | null>(null);
+  const startH = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -40,27 +54,71 @@ export default function BottomSheet({
     if (!open) {
       setDragY(0);
       setDragging(false);
+      setDragH(null);
+      setDetent(detents.length - 1);
       startY.current = null;
+      startH.current = null;
     }
-  }, [open]);
+  }, [open, detents.length]);
 
   if (!open) return null;
 
   const onTouchStart = (e: React.TouchEvent) => {
     startY.current = e.touches[0]?.clientY ?? null;
     setDragging(true);
+    if (snap) {
+      const h = detents[detent] * window.innerHeight;
+      startH.current = h;
+      setDragH(h);
+    }
   };
+
   const onTouchMove = (e: React.TouchEvent) => {
     if (startY.current === null) return;
     const dy = (e.touches[0]?.clientY ?? startY.current) - startY.current;
-    setDragY(dy > 0 ? dy : 0);
+    if (!snap) {
+      setDragY(dy > 0 ? dy : 0);
+      return;
+    }
+    if (startH.current === null) return;
+    const vh = window.innerHeight;
+    const minH = detents[0] * vh * 0.6;
+    const maxH = Math.max(...detents) * vh;
+    setDragH(Math.min(maxH, Math.max(minH, startH.current - dy)));
   };
+
   const onTouchEnd = () => {
     setDragging(false);
-    if (dragY > 110) onClose();
-    else setDragY(0);
     startY.current = null;
+    if (!snap) {
+      if (dragY > 110) onClose();
+      else setDragY(0);
+      return;
+    }
+    const h = dragH;
+    startH.current = null;
+    setDragH(null);
+    if (h === null) return;
+    const vh = window.innerHeight;
+    if (h < detents[0] * vh * 0.7) {
+      onClose();
+      return;
+    }
+    let best = 0;
+    let bestDist = Infinity;
+    detents.forEach((d, i) => {
+      const dist = Math.abs(d * vh - h);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    });
+    setDetent(best);
   };
+
+  const heightStyle = snap
+    ? { height: dragH ?? detents[detent] * window.innerHeight }
+    : undefined;
 
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
@@ -74,10 +132,16 @@ export default function BottomSheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="pop-in absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-ink-900 shadow-panel"
+        className={clsx(
+          "pop-in absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-ink-900 shadow-panel",
+          !snap && "max-h-[88dvh]",
+        )}
         style={{
-          transform: `translateY(${dragY}px)`,
-          transition: dragging ? "none" : "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
+          ...heightStyle,
+          transform: snap ? undefined : `translateY(${dragY}px)`,
+          transition: dragging
+            ? "none"
+            : "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), height 0.28s cubic-bezier(0.22, 1, 0.36, 1)",
         }}
       >
         <div

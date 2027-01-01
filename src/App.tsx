@@ -22,6 +22,7 @@ import BottomSheet from "@/components/BottomSheet";
 import InstallPrompt from "@/components/InstallPrompt";
 import MobileNav, { type MobileTab } from "@/components/MobileNav";
 import { useIsDesktop } from "@/lib/useMediaQuery";
+import { PULL_THRESHOLD, usePullToRefresh } from "@/lib/usePullToRefresh";
 import { EmptyState, ErrorNote, Logo, Skeleton, Spinner } from "@/components/ui";
 
 const DEFAULT_PARAMS: SearchParams = {
@@ -177,6 +178,12 @@ export default function App() {
       }
     },
     [],
+  );
+
+  // Pull-to-refresh sui risultati (solo mobile/tablet, quando nessun overlay è aperto).
+  const pullToRefresh = usePullToRefresh(
+    () => fetchPage({ ...paramsRef.current, page: 1 }, false),
+    searched && !modalId && !showFilters,
   );
 
   // Esegue la ricerca quando cambiano i filtri o la pagina
@@ -420,6 +427,46 @@ export default function App() {
   return (
     <div className="relative min-h-screen">
       <div className="app-bg" />
+
+      {/* Indicatore pull-to-refresh (mobile/tablet) */}
+      {(pullToRefresh.pull > 0 || pullToRefresh.refreshing) && (
+        <div
+          className="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center pt-3"
+          style={{
+            transform: `translateY(${pullToRefresh.refreshing ? 12 : pullToRefresh.pull}px)`,
+            opacity: pullToRefresh.refreshing ? 1 : Math.min(1, pullToRefresh.pull / 8),
+            transition:
+              pullToRefresh.pull === 0 && !pullToRefresh.refreshing
+                ? "opacity 0.2s ease, transform 0.25s cubic-bezier(0.22,1,0.36,1)"
+                : "opacity 0.1s linear",
+          }}
+        >
+          <div className="grid h-9 w-9 place-items-center rounded-full border border-white/10 bg-ink-900/90 shadow-panel backdrop-blur">
+            <svg
+              viewBox="0 0 24 24"
+              className={clsx("h-4 w-4 text-gold-300", pullToRefresh.refreshing && "spin-slow")}
+              style={
+                pullToRefresh.refreshing
+                  ? undefined
+                  : {
+                      transform: `rotate(${Math.min(
+                        360,
+                        (pullToRefresh.pull / PULL_THRESHOLD) * 360,
+                      )}deg)`,
+                    }
+              }
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v5h-5" />
+            </svg>
+          </div>
+        </div>
+      )}
 
       {/* Header */}
       <header
@@ -776,6 +823,7 @@ export default function App() {
         open={showFilters && !isDesktop}
         onClose={() => setShowFilters(false)}
         title="Filtri"
+        detents={[0.6, 0.88]}
         footer={
           <div className="flex items-center gap-2">
             <button
