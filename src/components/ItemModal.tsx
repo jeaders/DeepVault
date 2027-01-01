@@ -83,11 +83,13 @@ export default function ItemModal({
   initialFile,
   onFileSelect,
   onClose,
+  docked = false,
 }: {
   identifier: string;
   initialFile?: string;
   onFileSelect?: (name: string) => void;
   onClose: () => void;
+  docked?: boolean;
 }) {
   const [meta, setMeta] = useState<ItemMetadata | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,16 +137,18 @@ export default function ItemModal({
           ? files.find((f) => f.name === initialFileRef.current)
           : undefined;
         setSelected(wanted || pickBestFile(files, String(itemMeta.mediatype || "")) || null);
-        if (wanted && window.innerWidth < 1024) setTab("preview");
+        if (wanted && (docked || window.innerWidth < 1024)) setTab("preview");
       } catch (e) {
         if (!ac.signal.aborted)
           setError(e instanceof Error ? e.message : "Errore di rete sconosciuto.");
       }
     })();
     return () => ac.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [identifier]);
 
   useEffect(() => {
+    if (docked) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
@@ -155,10 +159,11 @@ export default function ItemModal({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, [onClose, docked]);
 
   // Focus trap: porta il focus nel dialogo e lo mantiene al suo interno con Tab.
   useEffect(() => {
+    if (docked) return;
     const el = scrollRef.current;
     if (!el) return;
     const getFocusable = () =>
@@ -189,7 +194,7 @@ export default function ItemModal({
     };
     el.addEventListener("keydown", onKey);
     return () => el.removeEventListener("keydown", onKey);
-  }, []);
+  }, [docked]);
 
   const files = useMemo(() => meta?.files || [], [meta]);
   const itemMeta = useMemo(() => (meta?.metadata || {}) as Record<string, unknown>, [meta]);
@@ -252,12 +257,13 @@ export default function ItemModal({
     return (
       <div
         className={clsx(
-          "grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1.45fr)_minmax(360px,1fr)]",
-          tab === "info" && "lg:hidden",
+          "grid min-h-0 flex-1 grid-cols-1 overflow-hidden",
+          !docked && "lg:grid-cols-[minmax(0,1.45fr)_minmax(360px,1fr)]",
+          !docked && tab === "info" && "lg:hidden",
         )}
       >
         {/* Preview */}
-        <div className={clsx("min-h-0 flex-col overflow-hidden p-3", tab === "preview" ? "flex" : "hidden lg:flex")}>
+        <div className={clsx("min-h-0 flex-col overflow-hidden p-3", tab === "preview" ? "flex" : docked ? "hidden" : "hidden lg:flex")}>
           {selected ? (
             <Preview
               identifier={identifier}
@@ -274,7 +280,7 @@ export default function ItemModal({
         </div>
 
         {/* Files */}
-        <div className={clsx("min-h-0 flex-col overflow-hidden p-3 pt-0 lg:pt-3", tab === "files" ? "flex" : "hidden lg:flex")}>
+        <div className={clsx("min-h-0 flex-col overflow-hidden p-3", !docked && "pt-0 lg:pt-3", tab === "files" ? "flex" : docked ? "hidden" : "hidden lg:flex")}>
           <div className="mb-2.5 flex flex-wrap gap-1.5">
             {stats.slice(0, 6).map(([k, n]) => (
               <span
@@ -298,7 +304,7 @@ export default function ItemModal({
             onSelect={(f) => {
               setSelected(f);
               onFileSelect?.(f.name);
-              if (window.innerWidth < 1024) setTab("preview");
+              if (docked || window.innerWidth < 1024) setTab("preview");
               scrollRef.current?.scrollTo({ top: 0 });
             }}
           />
@@ -307,7 +313,8 @@ export default function ItemModal({
         {/* Info */}
         <div
           className={clsx(
-            "min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2 lg:col-span-2 lg:hidden",
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2",
+            !docked && "lg:col-span-2 lg:hidden",
             tab === "info" ? "flex flex-col" : "hidden",
           )}
         >
@@ -378,20 +385,30 @@ export default function ItemModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/80 p-0 backdrop-blur-md sm:items-center sm:p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      className={
+        docked
+          ? "sticky top-[5.5rem]"
+          : "fixed inset-0 z-50 flex items-end justify-center bg-ink-950/80 p-0 backdrop-blur-md sm:items-center sm:p-4"
+      }
+      onMouseDown={docked ? undefined : (e) => e.target === e.currentTarget && onClose()}
     >
       <div
         ref={scrollRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="item-modal-title"
+        role={docked ? "region" : "dialog"}
+        aria-modal={docked ? undefined : true}
+        aria-labelledby={docked ? undefined : "item-modal-title"}
+        aria-label={docked ? title : undefined}
         tabIndex={-1}
         style={{
           transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
           transition: dragging ? "none" : "transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)",
         }}
-        className="pop-in glass flex h-[95vh] w-full max-w-[1500px] flex-col overflow-hidden rounded-t-3xl shadow-panel outline-none sm:h-[92vh] sm:rounded-3xl"
+        className={clsx(
+          "pop-in glass flex flex-col overflow-hidden shadow-panel outline-none",
+          docked
+            ? "h-[calc(100dvh-6.5rem)] min-h-0 rounded-3xl"
+            : "h-[95vh] w-full max-w-[1500px] rounded-t-3xl sm:h-[92vh] sm:rounded-3xl",
+        )}
       >
         {/* Header */}
         <div className="relative border-b border-white/8 bg-ink-900/70 px-4 py-3.5 sm:px-5">
@@ -484,8 +501,8 @@ export default function ItemModal({
             </div>
           </div>
 
-          {/* Tabs (mobile) */}
-          <div className="mt-3 flex gap-1 rounded-xl border border-white/8 bg-ink-950/50 p-1 lg:hidden">
+          {/* Tabs (mobile/tablet e pannello ancorato) */}
+          <div className={clsx("mt-3 flex gap-1 rounded-xl border border-white/8 bg-ink-950/50 p-1", !docked && "lg:hidden")}>
             {(
               [
                 ["files", `File (${meta?.files_count ?? "…"})`],
@@ -508,7 +525,7 @@ export default function ItemModal({
         </div>
 
         {/* Desktop info bar */}
-        {meta && tab !== "info" && (
+        {!docked && meta && tab !== "info" && (
           <div className="hidden border-b border-white/6 bg-ink-950/40 px-5 py-2 lg:flex lg:items-center lg:gap-4">
             <span className="text-[11px] text-slate-500">
               <span className="font-semibold text-slate-300">{compactNumber(downloadCount)}</span> download
@@ -523,7 +540,7 @@ export default function ItemModal({
           </div>
         )}
 
-        {meta && tab === "info" && (
+        {!docked && meta && tab === "info" && (
           <div className="hidden min-h-0 flex-1 overflow-y-auto px-4 py-3 lg:block">
             <button
               onClick={() => setTab("files")}

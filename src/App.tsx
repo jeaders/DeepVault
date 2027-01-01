@@ -21,7 +21,7 @@ import SearchBar from "@/components/SearchBar";
 import BottomSheet from "@/components/BottomSheet";
 import InstallPrompt from "@/components/InstallPrompt";
 import MobileNav, { type MobileTab } from "@/components/MobileNav";
-import { useIsDesktop } from "@/lib/useMediaQuery";
+import { useIsDesktop, useIsTabletLandscape } from "@/lib/useMediaQuery";
 import { PULL_THRESHOLD, usePullToRefresh } from "@/lib/usePullToRefresh";
 import { EmptyState, ErrorNote, Logo, Skeleton, Spinner } from "@/components/ui";
 
@@ -90,6 +90,12 @@ export default function App() {
   );
 
   const isDesktop = useIsDesktop();
+  const isTabletLandscape = useIsTabletLandscape();
+  // Su tablet in landscape il dettaglio item viene ancorato come terza colonna
+  // (filtri · risultati · anteprima) invece di aprirsi come pannello a tutta finestra.
+  const docked = isTabletLandscape && Boolean(modalId) && !showFavorites;
+  const dockedRef = useRef(false);
+  dockedRef.current = docked;
   const sigRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -302,10 +308,16 @@ export default function App() {
   const openItem = useCallback((id: string) => {
     setModalId(id);
     setModalFile(null);
-    // pushState: aggiunge una voce di cronologia così il tasto Indietro chiude il pannello.
     const p = new URLSearchParams(location.hash.replace(/^#/, ""));
     p.set("id", id);
     p.delete("file");
+    if (dockedRef.current) {
+      // Con il pannello ancorato non serve una voce di cronologia per chiuderlo.
+      history.replaceState(null, "", `#${p.toString()}`);
+      modalPushedRef.current = false;
+      return;
+    }
+    // pushState: aggiunge una voce di cronologia così il tasto Indietro chiude il pannello.
     history.pushState(null, "", `#${p.toString()}`);
     modalPushedRef.current = true;
   }, []);
@@ -680,7 +692,14 @@ export default function App() {
             </div>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
+          <div
+            className={clsx(
+              "grid gap-5",
+              docked
+                ? "lg:grid-cols-[248px_minmax(0,1fr)_minmax(380px,440px)]"
+                : "lg:grid-cols-[248px_minmax(0,1fr)]",
+            )}
+          >
             <aside className="hidden lg:block">
               <Filters
                 params={params}
@@ -710,7 +729,10 @@ export default function App() {
                     className={
                       view === "list"
                         ? "flex flex-col gap-3"
-                        : "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                        : clsx(
+                            "grid grid-cols-1 gap-4 sm:grid-cols-2",
+                            !docked && "xl:grid-cols-3 2xl:grid-cols-4",
+                          )
                     }
                   >
                     {listDocs.map((doc, i) => (
@@ -752,6 +774,17 @@ export default function App() {
                 </>
               )}
             </div>
+
+            {/* Terza colonna: dettaglio item ancorato (tablet landscape). */}
+            {docked && modalId && (
+              <ItemModal
+                docked
+                identifier={modalId}
+                initialFile={modalFile ?? undefined}
+                onFileSelect={handleFileSelect}
+                onClose={closeModal}
+              />
+            )}
           </div>
         </main>
       )}
@@ -873,7 +906,7 @@ export default function App() {
       {/* Invito all'installazione: appare dalla seconda visita sui dispositivi compatibili. */}
       <InstallPrompt />
 
-      {modalId && (
+      {modalId && !docked && (
         <ItemModal
           identifier={modalId}
           initialFile={modalFile ?? undefined}

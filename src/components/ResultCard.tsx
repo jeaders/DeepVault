@@ -44,7 +44,7 @@ function ResultCard({
   const year = doc.year || (doc.date ? String(doc.date).slice(0, 4) : "");
   const desc = asArray(doc.description)[0] || "";
   const rating = Number(doc.avg_rating || 0);
-  const delay = `${Math.min(index, 12) * 35}ms`;
+  const delay = `${Math.min(index, 12) * 22}ms`;
 
   if (variant === "list") {
     return (
