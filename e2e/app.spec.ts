@@ -122,3 +122,14 @@ test("l'app espone un manifest PWA valido", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
 });
+
+test("i risultati della ricerca sono esportabili in CSV", async ({ page }) => {
+  await page.goto("/");
+  await search(page, "mozart");
+  await expect(page.getByText("Documento di prova")).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "↓ CSV" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^deepvault-risultati-\d{4}-\d{2}-\d{2}\.csv$/);
+});

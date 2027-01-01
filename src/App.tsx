@@ -7,12 +7,11 @@ import {
   asArray,
   buildSolrQuery,
   compactNumber,
-  detailsUrl,
   downloadText,
   extractIdentifier,
   searchItems,
-  toCsv,
 } from "@/lib/archive";
+import { buildExport, exportFilename, type ExportFormat } from "@/lib/export";
 import Hero from "@/components/Hero";
 import Filters from "@/components/Filters";
 import ResultCard from "@/components/ResultCard";
@@ -399,34 +398,21 @@ export default function App() {
     setHashParams({ file: name });
   }, []);
 
-  /** Esporta i preferiti come JSON o CSV scaricando un file locale. */
-  const exportFavorites = (format: "json" | "csv") => {
-    if (favorites.length === 0) return;
-    const stamp = new Date().toISOString().slice(0, 10);
-    if (format === "json") {
-      downloadText(
-        `deepvault-preferiti-${stamp}.json`,
-        JSON.stringify(favorites, null, 2),
-        "application/json",
-      );
-      return;
-    }
-    const rows: (string | number)[][] = [
-      ["identifier", "title", "creator", "mediatype", "year", "downloads", "size_bytes", "license", "url"],
-      ...favorites.map((f) => [
-        f.identifier,
-        asArray(f.title)[0] || "",
-        asArray(f.creator).join("; "),
-        f.mediatype || "",
-        f.year ? String(f.year) : f.date ? String(f.date).slice(0, 4) : "",
-        Number(f.downloads || 0),
-        Number(f.item_size || 0),
-        f.licenseurl || "",
-        detailsUrl(f.identifier),
-      ]),
-    ];
-    downloadText(`deepvault-preferiti-${stamp}.csv`, toCsv(rows), "text/csv");
-  };
+  /** Scarica la lista indicata come JSON o CSV, riusando gli helper di export. */
+  const exportDocs = useCallback(
+    (items: SearchDoc[], prefix: string, format: ExportFormat) => {
+      if (items.length === 0) return;
+      const { body, mime } = buildExport(items, format);
+      downloadText(exportFilename(prefix, format), body, mime);
+    },
+    [],
+  );
+
+  /** Esporta i preferiti come JSON o CSV. */
+  const exportFavorites = (format: ExportFormat) => exportDocs(favorites, "preferiti", format);
+
+  /** Esporta i risultati della ricerca corrente come JSON o CSV. */
+  const exportResults = (format: ExportFormat) => exportDocs(docs, "risultati", format);
 
   const isFavorite = (id: string) => favorites.some((f) => f.identifier === id);
 
@@ -754,6 +740,24 @@ export default function App() {
                     onClick={() => exportFavorites("csv")}
                     className="ring-focus rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/35 hover:text-gold-100"
                     title="Esporta i preferiti come CSV"
+                  >
+                    ↓ CSV
+                  </button>
+                </>
+              )}
+              {!showFavorites && !showHistory && docs.length > 0 && (
+                <>
+                  <button
+                    onClick={() => exportResults("json")}
+                    className="ring-focus rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-aqua-400/40 hover:text-aqua-200"
+                    title="Esporta i risultati della ricerca come JSON"
+                  >
+                    ↓ JSON
+                  </button>
+                  <button
+                    onClick={() => exportResults("csv")}
+                    className="ring-focus rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-aqua-400/40 hover:text-aqua-200"
+                    title="Esporta i risultati della ricerca come CSV"
                   >
                     ↓ CSV
                   </button>
