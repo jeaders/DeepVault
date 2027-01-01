@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="DeepVault — Explorer per Internet Archive">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#05070c"/>
+      <stop offset="1" stop-color="#0a0f1c"/>
+    </linearGradient>
+    <radialGradient id="glowV" cx="0.16" cy="0.06" r="0.9">
+      <stop offset="0" stop-color="#7c5cff" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#7c5cff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowA" cx="0.92" cy="0.96" r="0.9">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowG" cx="0.5" cy="1.18" r="0.8">
+      <stop offset="0" stop-color="#e29a1c" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#e29a1c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f7e3a8"/>
+      <stop offset="1" stop-color="#e8b84b"/>
+    </linearGradient>
+    <linearGradient id="goldIcon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3cf7a"/>
+      <stop offset="0.55" stop-color="#e29a1c"/>
+      <stop offset="1" stop-color="#b87812"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M60 0H0V60" fill="none" stroke="#ffffff" stroke-opacity="0.026" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glowV)"/>
+  <rect width="1200" height="630" fill="url(#glowA)"/>
+  <rect width="1200" height="630" fill="url(#glowG)"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+
+  <g transform="translate(916 208) scale(0.42)">
+    <rect width="512" height="512" rx="112" fill="#05070c"/>
+    <rect x="52" y="52" width="408" height="408" rx="94" fill="url(#goldIcon)"/>
+    <rect x="52" y="52" width="408" height="408" rx="94" fill="url(#sheen)"/>
+    <g fill="none" stroke="#05070c" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M150 198v-24a16 16 0 0 1 16-16h76l34 34h96a16 16 0 0 1 16 16v128a16 16 0 0 1-16 16H166a16 16 0 0 1-16-16z"/>
+      <path d="M214 306h84M256 264v84"/>
+    </g>
+  </g>
+
+  <g font-family="'Space Grotesk', 'DejaVu Sans', system-ui, sans-serif">
+    <text x="84" y="298" font-size="110" font-weight="700" letter-spacing="-2" fill="#e5ecff">Deep<tspan fill="url(#gold)">Vault</tspan></text>
+    <rect x="86" y="336" width="150" height="4" rx="2" fill="url(#gold)"/>
+    <text x="86" y="404" font-size="30" fill="#c3cee4">Explorer per Internet Archive</text>
+    <text x="86" y="446" font-size="24" fill="#7f90b3">Cerca, esplora e scarica qualsiasi file dentro milioni di item.</text>
+  </g>
+
+  <g font-family="'JetBrains Mono', 'DejaVu Sans Mono', monospace" fill="#5b6b8c" font-size="19">
+    <text x="86" y="540">advancedsearch · metadata · fulltext · preview · download</text>
+  </g>
+</svg>

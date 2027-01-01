@@ -11,6 +11,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38BDF8?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Netlify](https://img.shields.io/badge/Deploy-Netlify-00C7B7?logo=netlify&logoColor=white)](https://deepvault.netlify.app)
 
 </div>
 
@@ -35,15 +36,22 @@ Le uniche chiamate di rete sono verso le API pubbliche di Internet Archive.
 
 ## Funzionalità
 
-- **Ricerca avanzata** sull'indice di Internet Archive, con supporto alla sintassi di query Solr.
-- **Filtri** per tipo di media, formato/linguaggio, intervallo di anni e ordinamento.
+- **Ricerca avanzata** sull'indice di Internet Archive, con supporto alla sintassi di query Solr e un
+  **query builder** visuale (campo + valore concatenati con `AND`).
+- **Filtri** per tipo di media, formato, **lingua**, **collezione**, intervallo di anni e ordinamento.
 - **Infinite scroll** con skeleton di caricamento e supporto completo da tastiera.
-- **Dettaglio item**: elenco file con formattazione, dimensione, checksum e azioni per file.
+- **Dettaglio item**: elenco file con filtro per **tipo**, formato, dimensione, checksum e azioni per
+  file.
 - **Ricerca full-text** *dentro* i documenti, con risultati evidenziati.
 - **Anteprima nativa** di audio, video, immagini, PDF, testo e codice; fallback chiaro per i
   formati non supportati dal browser (es. `.mid`).
-- **Preferiti e ricerche recenti** persistiti in `localStorage`.
-- **Deep link condivisibili** tramite hash dell'URL (`#q=…&mt=…`).
+- **Vista griglia o elenco** a scelta, con preferenza salvata in `localStorage`.
+- **Preferiti e ricerche recenti** persistiti in locale, con **export in JSON e CSV**.
+- **Deep link condivisibili** verso un item o un singolo file (`#id=…&file=…`) e pulsante di copia
+  del link negli appunti.
+- **PWA installabile** con funzionamento **offline** (app shell + cache delle risposte API).
+- **Cache locale** dei risultati e dei metadati (TTL) e **virtualizzazione CSS** delle liste lunghe.
+- **Scorciatoie da tastiera**: `/` per la ricerca, `F` filtri, `V` vista, `Esc`, `←`/`→` per i file.
 - **Interfaccia dark "premium"**, completamente responsive (mobile, tablet, desktop) e rispettosa
   di `prefers-reduced-motion`.
 
@@ -92,6 +100,18 @@ L'app sarà disponibile su <http://localhost:5173>.
 | `npm run preview` | Serve in locale la build di produzione |
 | `npm run typecheck` | Controllo dei tipi con `tsc --noEmit` |
 | `npm run lint` | Analisi statica con ESLint |
+
+## Deploy
+
+Il sito è pubblicato su **Netlify** con deploy automatico dalla repository GitHub: ogni push su
+`main` genera una nuova build e ogni Pull Request produce una *Deploy Preview*.
+
+- **Live**: <https://deepvault.netlify.app>
+- **Configurazione**: [`netlify.toml`](netlify.toml) — comando `npm run build`, cartella di
+  pubblicazione `dist`, Node 22, header di sicurezza.
+
+Poiché il routing avviene tramite hash (`#q=…`, `#id=…`), non sono necessari redirect di tipo SPA.
+Per pubblicare altrove è sufficiente servire la cartella `dist/` come sito statico.
 
 ## Stack tecnologico
 

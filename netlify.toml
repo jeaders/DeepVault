@@ -1,0 +1,33 @@
+# Configurazione di deploy su Netlify.
+# Riferimento: https://docs.netlify.com/configure-builds/file-based-configuration/
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # Vite 7 richiede Node >= 20.19; 22 è allineato al file .nvmrc.
+  NODE_VERSION = "22"
+
+# DeepVault usa il routing tramite hash (#q=… / #id=…): nessun redirect SPA necessario.
+
+# L'HTML non va mai messo in cache lunga, così ogni deploy è visibile subito.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+# Il service worker deve aggiornarsi immediatamente quando cambia.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+# Header di sicurezza di base per tutte le risorse.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "SAMEORIGIN"
+    Permissions-Policy = "geolocation=(), microphone=(), camera=()"
