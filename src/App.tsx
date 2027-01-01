@@ -21,6 +21,8 @@ import SearchBar from "@/components/SearchBar";
 import BottomSheet from "@/components/BottomSheet";
 import InstallPrompt from "@/components/InstallPrompt";
 import MobileNav, { type MobileTab } from "@/components/MobileNav";
+import Explore from "@/components/Explore";
+import type { CuratedCollection } from "@/lib/collections";
 import { useIsDesktop, useIsTabletLandscape } from "@/lib/useMediaQuery";
 import { PULL_THRESHOLD, usePullToRefresh } from "@/lib/usePullToRefresh";
 import { EmptyState, ErrorNote, Logo, Skeleton, Spinner } from "@/components/ui";
@@ -263,6 +265,19 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
     const hash = new URLSearchParams({ q: value, mt });
     history.replaceState(null, "", value ? `#${hash}` : "#");
+  };
+
+  /** Avvia una ricerca predefinita da una vetrina curata della sezione "Esplora". */
+  const exploreCollection = (c: CuratedCollection) => {
+    setShowFavorites(false);
+    setQueryInput(c.query);
+    sigRef.current = "";
+    pendingMtRef.current = null;
+    setParams((p) => ({ ...DEFAULT_PARAMS, mediatype: c.mediatype, rows: p.rows, query: c.query }));
+    setSearched(true);
+    pushRecent(c.query);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    history.replaceState(null, "", `#${new URLSearchParams({ q: c.query, mt: c.mediatype })}`);
   };
 
   /** Applica il tipo di media scelto dalla Hero, tracciandolo per la submit immediata. */
@@ -789,8 +804,10 @@ export default function App() {
         </main>
       )}
 
+      {!searched && <Explore onExplore={exploreCollection} />}
+
       {!searched && (
-        <section className="mx-auto max-w-[1500px] px-4 pb-20 sm:px-6">
+        <section className="mx-auto max-w-[1500px] px-4 pb-20 pt-14 sm:px-6">
           <div className="glass-soft rounded-2xl p-6">
             <h2 className="font-display text-base font-semibold text-white">Come funziona</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
