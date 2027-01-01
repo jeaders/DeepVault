@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
 import type { FileKind, ItemFile } from "@/types";
 import { KIND_ICON, KIND_LABEL, fileKind, fileUrl, formatBytes } from "@/lib/archive";
@@ -6,6 +6,17 @@ import { KIND_ICON, KIND_LABEL, fileKind, fileUrl, formatBytes } from "@/lib/arc
 type SortMode = "name" | "size-desc" | "size-asc" | "format";
 
 const PAGE = 250;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Avvia il download di un file tramite iframe nascosto: nessuna navigazione, nessun popup. */
+function triggerDownload(url: string) {
+  const iframe = document.createElement("iframe");
+  iframe.style.display = "none";
+  iframe.src = url;
+  document.body.appendChild(iframe);
+  window.setTimeout(() => iframe.remove(), 60_000);
+}
 
 export default function FileExplorer({
   identifier,
@@ -25,6 +36,11 @@ export default function FileExplorer({
   const [sort, setSort] = useState<SortMode>("name");
   const [limit, setLimit] = useState(PAGE);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // Selezione multipla + coda di download (una funzionalità tipica da PC, ora anche su mobile).
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [queue, setQueue] = useState<{ done: number; total: number } | null>(null);
+  const cancelRef = useRef(false);
 
   const formats = useMemo(() => {
     const set = new Map<string, number>();
@@ -75,6 +91,36 @@ export default function FileExplorer({
     return [...map.entries()];
   }, [visible]);
 
+  const allSelected = filtered.length > 0 && filtered.every((f) => selected.has(f.name));
+
+  const toggle = (name: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+
+  const toggleAll = () =>
+    setSelected(allSelected ? new Set() : new Set(filtered.map((f) => f.name)));
+
+  /** Scarica in sequenza i file indicati, con pausa tra un file e l'altro. */
+  const runQueue = async (names: string[]) => {
+    if (!names.length) return;
+    cancelRef.current = false;
+    setQueue({ done: 0, total: names.length });
+    for (let i = 0; i < names.length; i++) {
+      if (cancelRef.current) break;
+      triggerDownload(fileUrl(identifier, names[i], true));
+      setQueue({ done: i + 1, total: names.length });
+      if (i < names.length - 1) await sleep(1200);
+    }
+    setQueue(null);
+    cancelRef.current = false;
+    setSelected(new Set());
+    setSelectMode(false);
+  };
+
   return (
     <div className="glass flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
       <div className="border-b border-white/6 p-3.5">
@@ -82,9 +128,26 @@ export default function FileExplorer({
           <h3 className="font-display text-sm font-semibold text-white">
             File all'interno dell'item
           </h3>
-          <span className="rounded-full bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-400">
-            {filtered.length}/{files.length}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                setSelectMode((v) => !v);
+                setSelected(new Set());
+              }}
+              disabled={!!queue}
+              className={clsx(
+                "ring-focus rounded-lg border px-2.5 py-1 text-[11px] font-medium transition disabled:opacity-50",
+                selectMode
+                  ? "border-gold-400/40 bg-gold-400/12 text-gold-100"
+                  : "border-white/8 text-slate-400 hover:text-slate-200",
+              )}
+            >
+              {selectMode ? "Annulla" : "Seleziona"}
+            </button>
+            <span className="rounded-full bg-white/5 px-2.5 py-1 font-mono text-[11px] text-slate-400">
+              {filtered.length}/{files.length}
+            </span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-ink-900/70 px-3 py-2 transition focus-within:border-gold-400/40">
@@ -166,6 +229,55 @@ export default function FileExplorer({
             Solo originali
           </button>
         </div>
+
+        {/* Barra di selezione multipla / coda di download */}
+        {selectMode && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-gold-400/25 bg-gold-400/8 px-3 py-2">
+            <label className="flex items-center gap-2 text-[11.5px] font-medium text-slate-200">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={toggleAll}
+                className="h-4 w-4 accent-gold-400"
+              />
+              {selected.size} selezionati
+            </label>
+            <button
+              onClick={() => void runQueue([...selected])}
+              disabled={!selected.size || !!queue}
+              className="ring-focus btn-gold ml-auto rounded-lg px-3 py-1.5 text-[11.5px] font-semibold disabled:opacity-40"
+            >
+              ↓ Scarica selezionati
+            </button>
+            {selected.size > 0 && (
+              <button
+                onClick={() => setSelected(new Set())}
+                className="ring-focus rounded-lg border border-white/10 bg-white/4 px-2.5 py-1.5 text-[11.5px] text-slate-300 transition active:bg-white/10"
+              >
+                Deseleziona
+              </button>
+            )}
+          </div>
+        )}
+
+        {queue && (
+          <div className="mt-2.5 flex items-center gap-2.5 rounded-xl border border-aqua-400/25 bg-white/4 px-3 py-2 text-[11.5px] text-aqua-200">
+            <span className="min-w-0 flex-1">
+              Scaricamento {queue.done}/{queue.total}…
+            </span>
+            <span className="hidden font-mono text-[10px] text-slate-500 sm:block">
+              pausa 1,2s tra i file
+            </span>
+            <button
+              onClick={() => {
+                cancelRef.current = true;
+              }}
+              className="ring-focus shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11.5px] font-medium text-slate-200 transition active:bg-white/10"
+            >
+              Annulla
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
@@ -205,15 +317,30 @@ export default function FileExplorer({
                         <div
                           role="button"
                           tabIndex={0}
-                          onClick={() => onSelect(f)}
-                          onKeyDown={(e) => e.key === "Enter" && onSelect(f)}
+                          aria-pressed={selectMode ? selected.has(f.name) : undefined}
+                          onClick={() => (selectMode ? toggle(f.name) : onSelect(f))}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter") return;
+                            if (selectMode) toggle(f.name);
+                            else onSelect(f);
+                          }}
                           className={clsx(
                             "ring-focus group mb-0.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 transition",
-                            active
+                            (selectMode && selected.has(f.name)) || (active && !selectMode)
                               ? "bg-gold-400/12 ring-1 ring-inset ring-gold-400/30"
                               : "hover:bg-white/5",
                           )}
                         >
+                          {selectMode && (
+                            <input
+                              type="checkbox"
+                              checked={selected.has(f.name)}
+                              onChange={() => toggle(f.name)}
+                              onClick={(e) => e.stopPropagation()}
+                              aria-label={`Seleziona ${short}`}
+                              className="h-4 w-4 shrink-0 accent-gold-400"
+                            />
+                          )}
                           <span
                             className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-white/5 text-[12px]"
                             title={KIND_LABEL[kind]}
