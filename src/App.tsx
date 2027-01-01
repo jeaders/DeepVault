@@ -4,10 +4,14 @@ import type { SearchDoc, SearchParams } from "@/types";
 import {
   MEDIA_TYPES,
   SORTS,
+  asArray,
   buildSolrQuery,
   compactNumber,
+  detailsUrl,
+  downloadText,
   extractIdentifier,
   searchItems,
+  toCsv,
 } from "@/lib/archive";
 import Hero from "@/components/Hero";
 import Filters from "@/components/Filters";
@@ -41,6 +45,17 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
+/** Aggiorna i parametri dell'hash preservando quelli esistenti (null = rimuovi). */
+function setHashParams(patch: Record<string, string | null>) {
+  const params = new URLSearchParams(location.hash.replace(/^#/, ""));
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) params.delete(key);
+    else params.set(key, value);
+  }
+  const s = params.toString();
+  history.replaceState(null, "", s ? `#${s}` : "#");
+}
+
 export default function App() {
   const [params, setParams] = useState<SearchParams>(DEFAULT_PARAMS);
   const [docs, setDocs] = useState<SearchDoc[]>([]);
@@ -50,6 +65,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
   const [modalId, setModalId] = useState<string | null>(null);
+  const [modalFile, setModalFile] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<FavEntry[]>(() => load<FavEntry[]>(FAV_KEY, []));
   const [recents, setRecents] = useState<string[]>(() => load<string[]>(RECENT_KEY, []));
   const [showFilters, setShowFilters] = useState(false);
@@ -186,7 +202,51 @@ export default function App() {
     );
   }, []);
 
-  const openItem = useCallback((id: string) => setModalId(id), []);
+  const openItem = useCallback((id: string) => {
+    setModalId(id);
+    setModalFile(null);
+    setHashParams({ id, file: null });
+  }, []);
+
+  const closeModal = useCallback(() => {
+    setModalId(null);
+    setModalFile(null);
+    setHashParams({ id: null, file: null });
+  }, []);
+
+  const handleFileSelect = useCallback((name: string) => {
+    setModalFile(name);
+    setHashParams({ file: name });
+  }, []);
+
+  /** Esporta i preferiti come JSON o CSV scaricando un file locale. */
+  const exportFavorites = (format: "json" | "csv") => {
+    if (favorites.length === 0) return;
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (format === "json") {
+      downloadText(
+        `deepvault-preferiti-${stamp}.json`,
+        JSON.stringify(favorites, null, 2),
+        "application/json",
+      );
+      return;
+    }
+    const rows: (string | number)[][] = [
+      ["identifier", "title", "creator", "mediatype", "year", "downloads", "size_bytes", "license", "url"],
+      ...favorites.map((f) => [
+        f.identifier,
+        asArray(f.title)[0] || "",
+        asArray(f.creator).join("; "),
+        f.mediatype || "",
+        f.year ? String(f.year) : f.date ? String(f.date).slice(0, 4) : "",
+        Number(f.downloads || 0),
+        Number(f.item_size || 0),
+        f.licenseurl || "",
+        detailsUrl(f.identifier),
+      ]),
+    ];
+    downloadText(`deepvault-preferiti-${stamp}.csv`, toCsv(rows), "text/csv");
+  };
 
   const isFavorite = (id: string) => favorites.some((f) => f.identifier === id);
 
@@ -202,6 +262,12 @@ export default function App() {
     const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
     const q = hash.get("q");
     const mt = hash.get("mt");
+    const id = hash.get("id");
+    const file = hash.get("file");
+    if (id) {
+      setModalId(id);
+      setModalFile(file);
+    }
     if (q || mt) {
       setQueryInput(q || "");
       sigRef.current = "";
@@ -352,6 +418,24 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2">
+              {showFavorites && favorites.length > 0 && (
+                <>
+                  <button
+                    onClick={() => exportFavorites("json")}
+                    className="ring-focus rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/35 hover:text-gold-100"
+                    title="Esporta i preferiti come JSON"
+                  >
+                    ↓ JSON
+                  </button>
+                  <button
+                    onClick={() => exportFavorites("csv")}
+                    className="ring-focus rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/35 hover:text-gold-100"
+                    title="Esporta i preferiti come CSV"
+                  >
+                    ↓ CSV
+                  </button>
+                </>
+              )}
               <button
                 onClick={() => setShowFilters((v) => !v)}
                 className="ring-focus flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/35 lg:hidden"
@@ -505,7 +589,14 @@ export default function App() {
         </div>
       </footer>
 
-      {modalId && <ItemModal identifier={modalId} onClose={() => setModalId(null)} />}
+      {modalId && (
+        <ItemModal
+          identifier={modalId}
+          initialFile={modalFile ?? undefined}
+          onFileSelect={handleFileSelect}
+          onClose={closeModal}
+        />
+      )}
     </div>
   );
 }

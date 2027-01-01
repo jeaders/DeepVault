@@ -159,6 +159,53 @@ export function fileUrl(identifier: string, name: string, download = false) {
   return download ? `${base}?download=1` : base;
 }
 
+/* ---------- Sharing & export ---------- */
+
+/** Deep link condivisibile verso un item e, opzionalmente, un file specifico. */
+export function shareUrl(identifier: string, file?: string): string {
+  const base = `${location.origin}${location.pathname}`;
+  const params = new URLSearchParams({ id: identifier });
+  if (file) params.set("file", file);
+  return `${base}#${params.toString()}`;
+}
+
+/** Serializza righe in CSV (RFC 4180) con quoting dei campi ambigui. */
+export function toCsv(rows: (string | number | undefined | null)[][]): string {
+  return rows
+    .map((row) =>
+      row
+        .map((cell) => {
+          const s = cell === undefined || cell === null ? "" : String(cell);
+          return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        })
+        .join(","),
+    )
+    .join("\r\n");
+}
+
+/** Avvia nel browser il download di un contenuto testuale. */
+export function downloadText(filename: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Copia testo negli appunti, con fallback silenzioso. */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /* ---------- File classification ---------- */
 
 const EXT_MAP: Record<string, FileKind> = {

@@ -5,6 +5,7 @@ import {
   KIND_LABEL,
   asArray,
   compactNumber,
+  copyToClipboard,
   detailsUrl,
   fileKind,
   fileUrl,
@@ -12,6 +13,7 @@ import {
   formatBytes,
   getItemMetadata,
   isPreviewable,
+  shareUrl,
   stripHtml,
   thumbUrl,
 } from "@/lib/archive";
@@ -77,16 +79,23 @@ function pickBestFile(files: ItemFile[], mediatype?: string): ItemFile | undefin
 
 export default function ItemModal({
   identifier,
+  initialFile,
+  onFileSelect,
   onClose,
 }: {
   identifier: string;
+  initialFile?: string;
+  onFileSelect?: (name: string) => void;
   onClose: () => void;
 }) {
   const [meta, setMeta] = useState<ItemMetadata | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ItemFile | null>(null);
+  const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<"preview" | "files" | "info">("files");
   const scrollRef = useRef<HTMLDivElement>(null);
+  // File iniziale richiesto via deep link: letto una sola volta, alla prima fetch.
+  const initialFileRef = useRef(initialFile);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -100,7 +109,11 @@ export default function ItemModal({
         setMeta(data);
         const files = data.files || [];
         const itemMeta = (data.metadata || {}) as Record<string, unknown>;
-        setSelected(pickBestFile(files, String(itemMeta.mediatype || "")) || null);
+        const wanted = initialFileRef.current
+          ? files.find((f) => f.name === initialFileRef.current)
+          : undefined;
+        setSelected(wanted || pickBestFile(files, String(itemMeta.mediatype || "")) || null);
+        if (wanted && window.innerWidth < 1024) setTab("preview");
       } catch (e) {
         if (!ac.signal.aborted)
           setError(e instanceof Error ? e.message : "Errore di rete sconosciuto.");
@@ -175,6 +188,15 @@ export default function ItemModal({
     const i = files.findIndex((f) => f.name === selected.name);
     const next = (i + dir + files.length) % files.length;
     setSelected(files[next]);
+    onFileSelect?.(files[next].name);
+  };
+
+  /** Copia negli appunti un deep link all'item (e al file selezionato). */
+  const copyShareLink = async () => {
+    const ok = await copyToClipboard(shareUrl(identifier, selected?.name));
+    if (!ok) return;
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
   };
 
   const title = asArray(itemMeta.title as string | string[])[0] || identifier;
@@ -252,6 +274,7 @@ export default function ItemModal({
             activeName={selected?.name}
             onSelect={(f) => {
               setSelected(f);
+              onFileSelect?.(f.name);
               if (window.innerWidth < 1024) setTab("preview");
               scrollRef.current?.scrollTo({ top: 0 });
             }}
@@ -354,6 +377,13 @@ export default function ItemModal({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                onClick={() => void copyShareLink()}
+                className="ring-focus hidden rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/40 hover:text-gold-200 sm:block"
+                title="Copia un link condivisibile a questo item (e al file selezionato)"
+              >
+                {copied ? "Copiato ✓" : "🔗 Copia link"}
+              </button>
               <a
                 href={detailsUrl(identifier)}
                 target="_blank"
