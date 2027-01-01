@@ -25,3 +25,8 @@ dist-ssr
 
 # Documenti privati (non pubblicare su GitHub)
 ROADMAP.md
+
+# Artefatti di test e CI
+/test-results/
+/playwright-report/
+/.lighthouseci/
