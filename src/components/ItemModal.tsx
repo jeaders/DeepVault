@@ -4,8 +4,8 @@ import type { ItemFile, ItemMetadata } from "@/types";
 import {
   KIND_LABEL,
   asArray,
+  canShare,
   compactNumber,
-  copyToClipboard,
   detailsUrl,
   fileKind,
   fileUrl,
@@ -13,6 +13,7 @@ import {
   formatBytes,
   getItemMetadata,
   isPreviewable,
+  shareOrCopy,
   shareUrl,
   stripHtml,
   thumbUrl,
@@ -91,7 +92,7 @@ export default function ItemModal({
   const [meta, setMeta] = useState<ItemMetadata | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ItemFile | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [tab, setTab] = useState<"preview" | "files" | "info">("files");
   const scrollRef = useRef<HTMLDivElement>(null);
   // File iniziale richiesto via deep link: letto una sola volta, alla prima fetch.
@@ -212,12 +213,13 @@ export default function ItemModal({
     onFileSelect?.(files[next].name);
   };
 
-  /** Copia negli appunti un deep link all'item (e al file selezionato). */
+  /** Condivide (foglio di sistema) o copia un deep link all'item/file selezionato. */
   const copyShareLink = async () => {
-    const ok = await copyToClipboard(shareUrl(identifier, selected?.name));
-    if (!ok) return;
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    const itemTitle = asArray(itemMeta.title as string | string[])[0] || identifier;
+    const result = await shareOrCopy(shareUrl(identifier, selected?.name), itemTitle);
+    if (result === "failed") return;
+    setShareMsg(result === "shared" ? "Condiviso ✓" : "Copiato ✓");
+    window.setTimeout(() => setShareMsg(null), 1600);
   };
 
   const title = asArray(itemMeta.title as string | string[])[0] || identifier;
@@ -315,7 +317,7 @@ export default function ItemModal({
               onClick={() => void copyShareLink()}
               className="ring-focus rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-[12.5px] font-medium text-slate-200 transition active:bg-white/10"
             >
-              {copied ? "Copiato ✓" : "🔗 Copia link"}
+              {shareMsg ?? (canShare() ? "🔗 Condividi" : "🔗 Copia link")}
             </button>
             <a
               href={detailsUrl(identifier)}
@@ -442,7 +444,7 @@ export default function ItemModal({
                 className="ring-focus hidden rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/40 hover:text-gold-200 sm:block"
                 title="Copia un link condivisibile a questo item (e al file selezionato)"
               >
-                {copied ? "Copiato ✓" : "🔗 Copia link"}
+                {shareMsg ?? (canShare() ? "🔗 Condividi" : "🔗 Copia link")}
               </button>
               <a
                 href={detailsUrl(identifier)}

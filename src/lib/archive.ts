@@ -249,6 +249,31 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
+/** True se il dispositivo supporta il foglio di condivisione nativo. */
+export function canShare(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
+/**
+ * Condivide un link col foglio di sistema (Android/iOS); se non disponibile o
+ * non supportato, ricade sulla copia negli appunti. Un annullamento dell'utente
+ * non è considerato un errore.
+ */
+export async function shareOrCopy(
+  url: string,
+  title?: string,
+): Promise<"shared" | "copied" | "failed"> {
+  if (canShare()) {
+    try {
+      await navigator.share(title ? { title, url } : { url });
+      return "shared";
+    } catch (error) {
+      if ((error as DOMException)?.name === "AbortError") return "shared";
+    }
+  }
+  return (await copyToClipboard(url)) ? "copied" : "failed";
+}
+
 /* ---------- File classification ---------- */
 
 const EXT_MAP: Record<string, FileKind> = {
