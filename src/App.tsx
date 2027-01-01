@@ -37,6 +37,7 @@ type FavEntry = SearchDoc & { savedAt: number };
 
 const FAV_KEY = "deepvault.favorites";
 const RECENT_KEY = "deepvault.recents";
+const VIEW_KEY = "deepvault.view";
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -74,6 +75,9 @@ export default function App() {
   const [showFavorites, setShowFavorites] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [queryInput, setQueryInput] = useState("");
+  const [view, setView] = useState<"grid" | "list">(() =>
+    localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid",
+  );
 
   const sigRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
@@ -91,6 +95,35 @@ export default function App() {
 
   useEffect(() => localStorage.setItem(FAV_KEY, JSON.stringify(favorites)), [favorites]);
   useEffect(() => localStorage.setItem(RECENT_KEY, JSON.stringify(recents)), [recents]);
+  useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
+
+  // Scorciatoie tastiera globali (ignorate mentre si digita in un campo).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)
+      )
+        return;
+      if (e.key === "Escape") {
+        if (modalId) return; // il modale gestisce la propria chiusura
+        if (showFavorites) setShowFavorites(false);
+        return;
+      }
+      if (!searched && !showFavorites) return;
+      if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        setShowFilters((v) => !v);
+      } else if (e.key === "v" || e.key === "V") {
+        e.preventDefault();
+        setView((v) => (v === "grid" ? "list" : "grid"));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [searched, showFavorites, modalId]);
 
   const fetchPage = useCallback(
     async (p: SearchParams, append: boolean) => {
@@ -456,6 +489,39 @@ export default function App() {
                   </button>
                 </>
               )}
+              <div className="flex overflow-hidden rounded-xl border border-white/10 bg-white/4">
+                <button
+                  onClick={() => setView("grid")}
+                  className={clsx(
+                    "ring-focus grid h-9 w-9 place-items-center transition",
+                    view === "grid" ? "bg-gold-400/15 text-gold-100" : "text-slate-400 hover:text-slate-200",
+                  )}
+                  title="Vista griglia (V)"
+                  aria-label="Vista griglia"
+                  aria-pressed={view === "grid"}
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                  </svg>
+                </button>
+                <button
+                  onClick={() => setView("list")}
+                  className={clsx(
+                    "ring-focus grid h-9 w-9 place-items-center border-l border-white/10 transition",
+                    view === "list" ? "bg-gold-400/15 text-gold-100" : "text-slate-400 hover:text-slate-200",
+                  )}
+                  title="Vista elenco (V)"
+                  aria-label="Vista elenco"
+                  aria-pressed={view === "list"}
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                </button>
+              </div>
               <button
                 onClick={() => setShowFilters((v) => !v)}
                 className="ring-focus flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/35 lg:hidden"
@@ -509,12 +575,19 @@ export default function App() {
                 />
               ) : (
                 <>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                  <div
+                    className={
+                      view === "list"
+                        ? "flex flex-col gap-3"
+                        : "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                    }
+                  >
                     {listDocs.map((doc, i) => (
                       <ResultCard
                         key={`${doc.identifier}-${i}`}
                         doc={doc}
                         index={i % 12}
+                        variant={view}
                         onOpen={openItem}
                         favorite={isFavorite(doc.identifier)}
                         onToggleFavorite={toggleFavorite}
@@ -605,7 +678,7 @@ export default function App() {
             rispettivi uploaders e ad Internet Archive.
           </p>
           <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
-            {["/focus", "Esc chiude", "← → file"].map((k) => (
+            {["/ cerca", "F filtri", "V vista", "Esc chiude", "← → file"].map((k) => (
               <kbd key={k} className="rounded-md border border-white/10 bg-white/4 px-2 py-1 font-mono">
                 {k}
               </kbd>

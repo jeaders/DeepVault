@@ -235,6 +235,17 @@
   scrollbar-width: none;
 }
 
+/* Rendering differito degli elementi fuori viewport (virtualizzazione CSS):
+   alleggerisce notevolmente lo scroll di liste molto lunghe. */
+.cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 372px;
+}
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 132px;
+}
+
 /* Rispetta le preferenze di accessibilità: disattiva animazioni e transizioni. */
 @media (prefers-reduced-motion: reduce) {
   html {

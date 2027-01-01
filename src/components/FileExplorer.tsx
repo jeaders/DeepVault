@@ -201,7 +201,7 @@ export default function FileExplorer({
                     const active = f.name === activeName;
                     const short = f.name.split("/").pop() || f.name;
                     return (
-                      <li key={f.name}>
+                      <li key={f.name} className="cv-row">
                         <div
                           role="button"
                           tabIndex={0}

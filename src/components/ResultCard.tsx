@@ -28,12 +28,14 @@ function ResultCard({
   onOpen,
   favorite,
   onToggleFavorite,
+  variant = "grid",
 }: {
   doc: SearchDoc;
   index: number;
   onOpen: (id: string) => void;
   favorite: boolean;
   onToggleFavorite: (doc: SearchDoc) => void;
+  variant?: "grid" | "list";
 }) {
   const [imgOk, setImgOk] = useState(true);
   const title = asArray(doc.title)[0] || doc.identifier;
@@ -42,11 +44,98 @@ function ResultCard({
   const year = doc.year || (doc.date ? String(doc.date).slice(0, 4) : "");
   const desc = asArray(doc.description)[0] || "";
   const rating = Number(doc.avg_rating || 0);
+  const delay = `${Math.min(index, 12) * 35}ms`;
+
+  if (variant === "list") {
+    return (
+      <article
+        className="cv-row fade-up card-hover group relative flex gap-3 overflow-hidden rounded-2xl border border-white/8 bg-ink-850/70 p-2.5 backdrop-blur-sm"
+        style={{ animationDelay: delay }}
+      >
+        <button
+          onClick={() => onOpen(doc.identifier)}
+          className="ring-focus relative h-[84px] w-[130px] shrink-0 overflow-hidden rounded-xl bg-ink-800"
+          aria-label={`Apri ${title}`}
+        >
+          {imgOk ? (
+            <img
+              src={thumbUrl(doc.identifier)}
+              alt=""
+              loading="lazy"
+              onError={() => setImgOk(false)}
+              className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.06]"
+            />
+          ) : (
+            <div className="grid h-full w-full place-items-center bg-[radial-gradient(circle_at_30%_20%,rgba(124,108,245,0.25),transparent_60%),radial-gradient(circle_at_75%_80%,rgba(239,181,63,0.18),transparent_55%)] text-2xl opacity-70">
+              {doc.mediatype === "audio" || doc.mediatype === "etree" ? "🎧" : doc.mediatype === "texts" ? "📚" : "🗂"}
+            </div>
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/70 to-transparent" />
+        </button>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate font-display text-[14px] font-semibold text-white">{title}</h3>
+              {creator && (
+                <p className="truncate text-[11.5px] font-medium text-aqua-300/90" title={creator}>
+                  {creator}
+                </p>
+              )}
+            </div>
+            <button
+              onClick={() => onToggleFavorite(doc)}
+              className={clsx(
+                "ring-focus grid h-7 w-7 shrink-0 place-items-center rounded-lg border transition",
+                favorite
+                  ? "border-gold-400/50 bg-gold-400/20 text-gold-200"
+                  : "border-white/10 text-slate-500 hover:text-gold-200",
+              )}
+              aria-label="Salva nei preferiti"
+              title={favorite ? "Rimuovi dai preferiti" : "Aggiungi ai preferiti"}
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill={favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2} strokeLinejoin="round">
+                <path d="M12 3.6l2.6 5.3 5.9.9-4.2 4.1 1 5.9-5.3-2.8-5.3 2.8 1-5.9L3.5 9.8l5.9-.9z" />
+              </svg>
+            </button>
+          </div>
+
+          {desc && (
+            <p className="truncate-2 mt-1 text-[11.5px] leading-relaxed text-slate-400">
+              {firstLine(String(desc), 160)}
+            </p>
+          )}
+
+          <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 text-[11px] text-slate-500">
+            {doc.mediatype && <Badge tone={TYPE_TONE[doc.mediatype] || "neutral"}>{doc.mediatype}</Badge>}
+            {year && <span className="font-mono">{year}</span>}
+            <span className="inline-flex items-center gap-1.5" title="Download totali">
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" />
+              </svg>
+              {compactNumber(doc.downloads)}
+            </span>
+            <span className="font-mono">{formatBytes(Number(doc.item_size))}</span>
+            {rating > 0 && <Stars value={rating} />}
+            <a
+              href={detailsUrl(doc.identifier)}
+              target="_blank"
+              rel="noreferrer"
+              className="ring-focus ml-auto rounded-md px-1.5 py-0.5 font-medium text-slate-500 transition hover:text-gold-200"
+              title="Apri su archive.org"
+            >
+              archive.org ↗
+            </a>
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article
-      className="fade-up card-hover group relative flex flex-col overflow-hidden rounded-2xl border border-white/8 bg-ink-850/70 backdrop-blur-sm"
-      style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
+      className="cv-card fade-up card-hover group relative flex flex-col overflow-hidden rounded-2xl border border-white/8 bg-ink-850/70 backdrop-blur-sm"
+      style={{ animationDelay: delay }}
     >
       <button
         onClick={() => onOpen(doc.identifier)}

@@ -38,6 +38,36 @@ async function fetchWithRetry(
   throw lastError;
 }
 
+/* ---------- Cache in memoria (TTL) ---------- */
+
+const CACHE_TTL = 5 * 60_000;
+const CACHE_MAX = 80;
+
+type CacheEntry<T> = { at: number; value: T };
+
+/** Legge una voce valida dalla cache, scartando quelle scadute. */
+function readCache<T>(store: Map<string, CacheEntry<T>>, key: string): T | undefined {
+  const hit = store.get(key);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > CACHE_TTL) {
+    store.delete(key);
+    return undefined;
+  }
+  return hit.value;
+}
+
+/** Scrive in cache con limite di dimensione (FIFO), evitando crescita illimitata. */
+function writeCache<T>(store: Map<string, CacheEntry<T>>, key: string, value: T) {
+  if (store.size >= CACHE_MAX && !store.has(key)) {
+    const oldest = store.keys().next().value;
+    if (oldest !== undefined) store.delete(oldest);
+  }
+  store.set(key, { at: Date.now(), value });
+}
+
+const searchCache = new Map<string, CacheEntry<{ docs: SearchDoc[]; numFound: number; q: string }>>();
+const metaCache = new Map<string, CacheEntry<ItemMetadata>>();
+
 export const SEARCH_FIELDS = [
   "identifier",
   "title",
@@ -101,7 +131,11 @@ export async function searchItems(
   sp.set("page", String(Math.max(1, p.page)));
   sp.set("output", "json");
 
-  const res = await fetchWithRetry(url.toString(), { signal });
+  const key = url.toString();
+  const cached = readCache(searchCache, key);
+  if (cached) return cached;
+
+  const res = await fetchWithRetry(key, { signal });
   if (!res.ok) {
     let msg = `Ricerca non riuscita (HTTP ${res.status})`;
     try {
@@ -118,20 +152,27 @@ export async function searchItems(
   if (json?.responseHeader?.status !== 0) {
     throw new Error(json?.error?.msg || "Query non valida per il motore di ricerca.");
   }
-  return {
+  const value = {
     docs: (json?.response?.docs || []) as SearchDoc[],
     numFound: Number(json?.response?.numFound || 0),
     q: String(json?.responseHeader?.params?.query || ""),
   };
+  writeCache(searchCache, key, value);
+  return value;
 }
 
 export async function getItemMetadata(
   identifier: string,
   signal?: AbortSignal,
 ): Promise<ItemMetadata> {
-  const res = await fetchWithRetry(`${META}/${encodeURIComponent(identifier)}`, { signal });
+  const key = `${META}/${encodeURIComponent(identifier)}`;
+  const cached = readCache(metaCache, key);
+  if (cached) return cached;
+  const res = await fetchWithRetry(key, { signal });
   if (!res.ok) throw new Error(`Impossibile leggere i metadati dell'item (HTTP ${res.status}).`);
-  return (await res.json()) as ItemMetadata;
+  const data = (await res.json()) as ItemMetadata;
+  writeCache(metaCache, key, data);
+  return data;
 }
 
 export async function countQuery(q: string, signal?: AbortSignal): Promise<number> {
