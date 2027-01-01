@@ -22,6 +22,7 @@ import BottomSheet from "@/components/BottomSheet";
 import InstallPrompt from "@/components/InstallPrompt";
 import MobileNav, { type MobileTab } from "@/components/MobileNav";
 import Explore from "@/components/Explore";
+import History, { type HistEntry } from "@/components/History";
 import type { CuratedCollection } from "@/lib/collections";
 import { useIsDesktop, useIsTabletLandscape } from "@/lib/useMediaQuery";
 import { PULL_THRESHOLD, usePullToRefresh } from "@/lib/usePullToRefresh";
@@ -45,6 +46,7 @@ type FavEntry = SearchDoc & { savedAt: number };
 const FAV_KEY = "deepvault.favorites";
 const RECENT_KEY = "deepvault.recents";
 const VIEW_KEY = "deepvault.view";
+const HISTORY_KEY = "deepvault.history";
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -82,9 +84,11 @@ export default function App() {
   const [modalId, setModalId] = useState<string | null>(null);
   const [modalFile, setModalFile] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<FavEntry[]>(() => load<FavEntry[]>(FAV_KEY, []));
+  const [hist, setHist] = useState<HistEntry[]>(() => load<HistEntry[]>(HISTORY_KEY, []));
   const [recents, setRecents] = useState<string[]>(() => load<string[]>(RECENT_KEY, []));
   const [showFilters, setShowFilters] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [queryInput, setQueryInput] = useState("");
   const [view, setView] = useState<"grid" | "list">(() =>
@@ -95,7 +99,7 @@ export default function App() {
   const isTabletLandscape = useIsTabletLandscape();
   // Su tablet in landscape il dettaglio item viene ancorato come terza colonna
   // (filtri · risultati · anteprima) invece di aprirsi come pannello a tutta finestra.
-  const docked = isTabletLandscape && Boolean(modalId) && !showFavorites;
+  const docked = isTabletLandscape && Boolean(modalId) && !showFavorites && !showHistory;
   const dockedRef = useRef(false);
   dockedRef.current = docked;
   const sigRef = useRef("");
@@ -103,6 +107,8 @@ export default function App() {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const lastLoadRef = useRef(0);
   const pendingMtRef = useRef<string | null>(null);
+  // Indice identifier → doc, per arricchire la cronologia con titolo/tipo all'apertura.
+  const docIndexRef = useRef<Map<string, SearchDoc>>(new Map());
   // true quando il pannello dettaglio è stato aperto con pushState (per il tasto Indietro).
   const modalPushedRef = useRef(false);
   // Ultimi parametri di ricerca, per il ripristino automatico al ritorno online.
@@ -118,8 +124,17 @@ export default function App() {
   }, []);
 
   useEffect(() => localStorage.setItem(FAV_KEY, JSON.stringify(favorites)), [favorites]);
+  useEffect(() => localStorage.setItem(HISTORY_KEY, JSON.stringify(hist)), [hist]);
   useEffect(() => localStorage.setItem(RECENT_KEY, JSON.stringify(recents)), [recents]);
   useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
+
+  // Tiene aggiornato l'indice identifier → doc usato dalla cronologia.
+  useEffect(() => {
+    const m = new Map<string, SearchDoc>();
+    favorites.forEach((f) => m.set(f.identifier, f));
+    docs.forEach((d) => m.set(d.identifier, d));
+    docIndexRef.current = m;
+  }, [docs, favorites]);
 
   // Tasto Indietro (Android/browser): chiude il pannello dettaglio invece di uscire.
   useEffect(() => {
@@ -146,9 +161,10 @@ export default function App() {
       if (e.key === "Escape") {
         if (modalId) return; // il modale gestisce la propria chiusura
         if (showFavorites) setShowFavorites(false);
+        else if (showHistory) setShowHistory(false);
         return;
       }
-      if (!searched && !showFavorites) return;
+      if (!searched && !showFavorites && !showHistory) return;
       if (e.key === "f" || e.key === "F") {
         e.preventDefault();
         setShowFilters((v) => !v);
@@ -159,7 +175,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [searched, showFavorites, modalId]);
+  }, [searched, showFavorites, showHistory, modalId]);
 
   const fetchPage = useCallback(
     async (p: SearchParams, append: boolean) => {
@@ -191,7 +207,7 @@ export default function App() {
   // Pull-to-refresh sui risultati (solo mobile/tablet, quando nessun overlay è aperto).
   const pullToRefresh = usePullToRefresh(
     () => fetchPage({ ...paramsRef.current, page: 1 }, false),
-    searched && !modalId && !showFilters,
+    searched && !modalId && !showFilters && !showHistory,
   );
 
   // Esegue la ricerca quando cambiano i filtri o la pagina
@@ -248,6 +264,7 @@ export default function App() {
   const submit = (raw: string) => {
     const value = raw.trim();
     setShowFavorites(false);
+    setShowHistory(false);
     const id = extractIdentifier(value);
     if (id && !value.includes(" ")) {
       setModalId(id);
@@ -270,6 +287,7 @@ export default function App() {
   /** Avvia una ricerca predefinita da una vetrina curata della sezione "Esplora". */
   const exploreCollection = (c: CuratedCollection) => {
     setShowFavorites(false);
+    setShowHistory(false);
     setQueryInput(c.query);
     sigRef.current = "";
     pendingMtRef.current = null;
@@ -289,6 +307,7 @@ export default function App() {
   const patchParams = (patch: Partial<SearchParams>) => {
     setSearched(true);
     setShowFavorites(false);
+    setShowHistory(false);
     setParams((p) => ({ ...p, ...patch, page: 1 }));
   };
 
@@ -297,6 +316,7 @@ export default function App() {
     setQueryInput(q);
     setSearched(true);
     setShowFavorites(false);
+    setShowHistory(false);
     setParams((p) => ({ ...p, query: q, page: 1 }));
   }, []);
 
@@ -308,6 +328,7 @@ export default function App() {
     setNumFound(0);
     setSearched(false);
     setShowFavorites(false);
+    setShowHistory(false);
     history.replaceState(null, "", "#");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -321,6 +342,10 @@ export default function App() {
   }, []);
 
   const openItem = useCallback((id: string) => {
+    // Registra l'apertura in cronologia, arricchendo la voce con i dati del doc se disponibili.
+    const doc = docIndexRef.current.get(id);
+    const entry = { ...(doc ?? { identifier: id }), openedAt: Date.now() } as HistEntry;
+    setHist((h) => [entry, ...h.filter((x) => x.identifier !== id)].slice(0, 60));
     setModalId(id);
     setModalFile(null);
     const p = new URLSearchParams(location.hash.replace(/^#/, ""));
@@ -384,6 +409,23 @@ export default function App() {
 
   const isFavorite = (id: string) => favorites.some((f) => f.identifier === id);
 
+  /** Mostra i preferiti, chiudendo cronologia e filtri (pannelli mutuamente esclusivi). */
+  const toggleFavorites = () => {
+    setShowFilters(false);
+    setShowHistory(false);
+    setShowFavorites((v) => !v);
+  };
+
+  /** Mostra la cronologia/statistiche, chiudendo preferiti e filtri. */
+  const toggleHistory = () => {
+    setShowFilters(false);
+    setShowFavorites(false);
+    setShowHistory((v) => !v);
+  };
+
+  /** Rimuove tutta la cronologia degli item aperti (le statistiche tornano a zero). */
+  const clearHistory = () => setHist([]);
+
   const activeSort = SORTS.find((s) => s.id === params.sort);
   const activeType = MEDIA_TYPES.find((m) => m.id === params.mediatype);
 
@@ -403,7 +445,9 @@ export default function App() {
     ? "filters"
     : showFavorites
       ? "favorites"
-      : "home";
+      : showHistory
+        ? "history"
+        : "home";
 
   const hashRestore = useRef(false);
   useEffect(() => {
@@ -524,9 +568,23 @@ export default function App() {
           </div>
 
           <div className="ml-auto flex items-center gap-2 md:ml-0">
+            {hist.length > 0 && (
+              <button
+                onClick={toggleHistory}
+                className={clsx(
+                  "ring-focus rounded-xl border px-3 py-2 text-[12px] font-medium transition",
+                  showHistory
+                    ? "border-aqua-400/45 bg-aqua-400/12 text-aqua-100"
+                    : "border-white/10 bg-white/4 text-slate-300 hover:border-aqua-400/40 hover:text-aqua-200",
+                )}
+                title="Cronologia e statistiche"
+              >
+                🕘 <span className="font-mono">{hist.length}</span>
+              </button>
+            )}
             {favorites.length > 0 && (
               <button
-                onClick={() => setShowFavorites((v) => !v)}
+                onClick={toggleFavorites}
                 className={clsx(
                   "ring-focus rounded-xl border px-3 py-2 text-[12px] font-medium transition",
                   showFavorites
@@ -549,7 +607,7 @@ export default function App() {
         </div>
       </header>
 
-      {!searched && !showFavorites ? (
+      {!searched && !showFavorites && !showHistory ? (
         <Hero
           query={queryInput}
           onQueryChange={setQueryInput}
@@ -599,7 +657,9 @@ export default function App() {
           <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
-                {showFavorites ? (
+                {showHistory ? (
+                  <h1 className="font-display text-lg font-bold text-white">🕘 Cronologia</h1>
+                ) : showFavorites ? (
                   <h1 className="font-display text-lg font-bold text-white">★ I tuoi preferiti</h1>
                 ) : (
                   <>
@@ -689,12 +749,15 @@ export default function App() {
                   </svg>
                 </button>
               </div>
-              {showFavorites ? (
+              {showFavorites || showHistory ? (
                 <button
-                  onClick={() => setShowFavorites(false)}
+                  onClick={() => {
+                    setShowFavorites(false);
+                    setShowHistory(false);
+                  }}
                   className="ring-focus rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-aqua-400/40 hover:text-aqua-200"
                 >
-                  ← Torna ai risultati
+                  ← {searched ? "Torna ai risultati" : "Torna alla home"}
                 </button>
               ) : (
                 <button
@@ -725,7 +788,18 @@ export default function App() {
             </aside>
 
             <div className="min-w-0">
-              {loading && !showFavorites ? (
+              {showHistory ? (
+                <History
+                  entries={hist}
+                  favoritesCount={favorites.length}
+                  recentsCount={recents.length}
+                  view={view}
+                  isFavorite={isFavorite}
+                  onOpen={openItem}
+                  onToggleFavorite={toggleFavorite}
+                  onClear={clearHistory}
+                />
+              ) : loading && !showFavorites ? (
                 skeleton
               ) : error ? (
                 <ErrorNote message={error} />
@@ -904,10 +978,11 @@ export default function App() {
       </BottomSheet>
 
       {/* Barra di navigazione inferiore: tutte le funzioni principali a portata di pollice. */}
-      {!isDesktop && (searched || showFavorites) && (
+      {!isDesktop && (searched || showFavorites || showHistory) && (
         <MobileNav
           active={mobileActive}
           favoritesCount={favorites.length}
+          historyCount={hist.length}
           filtersActive={filtersActive}
           view={view}
           onHome={() => {
@@ -916,7 +991,8 @@ export default function App() {
           }}
           onFilters={() => setShowFilters(true)}
           onToggleView={() => setView((v) => (v === "grid" ? "list" : "grid"))}
-          onFavorites={() => setShowFavorites((v) => !v)}
+          onHistory={toggleHistory}
+          onFavorites={toggleFavorites}
         />
       )}
 
