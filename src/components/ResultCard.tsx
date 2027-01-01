@@ -9,7 +9,41 @@ import {
   formatBytes,
   thumbUrl,
 } from "@/lib/archive";
+import { tagChipClass } from "@/lib/tags";
 import { Badge, Stars } from "@/components/ui";
+
+const NO_TAGS: string[] = [];
+
+/** Riga dei tag personali: pulsante "Tag" + chip colorati. */
+function TagRow({ tags, onEdit }: { tags: string[]; onEdit: () => void }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <button
+        onClick={onEdit}
+        className="ring-focus inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-0.5 text-[10.5px] font-medium text-slate-400 transition hover:border-gold-400/35 hover:text-gold-100"
+        aria-label="Gestisci i tag"
+        title="Gestisci i tag"
+      >
+        <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0l-8-8V4h8l8 8a2 2 0 0 1 0 2.8z" />
+          <circle cx="7.5" cy="7.5" r="1" />
+        </svg>
+        {tags.length > 0 ? tags.length : "Tag"}
+      </button>
+      {tags.map((t) => (
+        <span
+          key={t}
+          className={clsx(
+            "rounded-full border px-2 py-0.5 text-[10.5px] font-medium",
+            tagChipClass(t),
+          )}
+        >
+          {t}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 const TYPE_TONE: Record<string, "gold" | "aqua" | "violet" | "neutral"> = {
   audio: "aqua",
@@ -29,6 +63,8 @@ function ResultCard({
   favorite,
   onToggleFavorite,
   variant = "grid",
+  tags = NO_TAGS,
+  onEditTags,
 }: {
   doc: SearchDoc;
   index: number;
@@ -36,6 +72,10 @@ function ResultCard({
   favorite: boolean;
   onToggleFavorite: (doc: SearchDoc) => void;
   variant?: "grid" | "list";
+  /** Tag personali dell'item (mostrati solo nella vista preferiti). */
+  tags?: string[];
+  /** Se presente, abilita la gestione dei tag per questo item. */
+  onEditTags?: (doc: SearchDoc) => void;
 }) {
   const [imgOk, setImgOk] = useState(true);
   const title = asArray(doc.title)[0] || doc.identifier;
@@ -127,6 +167,7 @@ function ResultCard({
               archive.org ↗
             </a>
           </div>
+          {onEditTags && <TagRow tags={tags} onEdit={() => onEditTags(doc)} />}
         </div>
       </article>
     );
@@ -247,6 +288,7 @@ function ResultCard({
             archive.org ↗
           </a>
         </div>
+        {onEditTags && <TagRow tags={tags} onEdit={() => onEditTags(doc)} />}
       </div>
     </article>
   );

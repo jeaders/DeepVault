@@ -23,7 +23,9 @@ import InstallPrompt from "@/components/InstallPrompt";
 import MobileNav, { type MobileTab } from "@/components/MobileNav";
 import Explore from "@/components/Explore";
 import History, { type HistEntry } from "@/components/History";
+import TagEditor from "@/components/TagEditor";
 import type { CuratedCollection } from "@/lib/collections";
+import { tagChipClass } from "@/lib/tags";
 import { useIsDesktop, useIsTabletLandscape } from "@/lib/useMediaQuery";
 import { PULL_THRESHOLD, usePullToRefresh } from "@/lib/usePullToRefresh";
 import { EmptyState, ErrorNote, Logo, Skeleton, Spinner } from "@/components/ui";
@@ -41,7 +43,7 @@ const DEFAULT_PARAMS: SearchParams = {
   rows: 24,
 };
 
-type FavEntry = SearchDoc & { savedAt: number };
+type FavEntry = SearchDoc & { savedAt: number; tags?: string[] };
 
 const FAV_KEY = "deepvault.favorites";
 const RECENT_KEY = "deepvault.recents";
@@ -89,6 +91,9 @@ export default function App() {
   const [showFilters, setShowFilters] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  // Tag dei preferiti: filtro attivo e item attualmente in organizzazione.
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [tagEditId, setTagEditId] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [queryInput, setQueryInput] = useState("");
   const [view, setView] = useState<"grid" | "list">(() =>
@@ -341,6 +346,14 @@ export default function App() {
     );
   }, []);
 
+  /** Aggiorna i tag personali di un preferito. */
+  const setItemTags = useCallback((id: string, tags: string[]) => {
+    setFavorites((f) => f.map((x) => (x.identifier === id ? { ...x, tags } : x)));
+  }, []);
+
+  /** Apre l'editor dei tag per l'item indicato. */
+  const openTagEditor = useCallback((doc: SearchDoc) => setTagEditId(doc.identifier), []);
+
   const openItem = useCallback((id: string) => {
     // Registra l'apertura in cronologia, arricchendo la voce con i dati del doc se disponibili.
     const doc = docIndexRef.current.get(id);
@@ -429,7 +442,29 @@ export default function App() {
   const activeSort = SORTS.find((s) => s.id === params.sort);
   const activeType = MEDIA_TYPES.find((m) => m.id === params.mediatype);
 
-  const listDocs = showFavorites ? favorites : docs;
+  // Tag usati nei preferiti, con conteggio, ordinati per frequenza.
+  const allTags = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of favorites) {
+      for (const t of f.tags ?? []) m.set(t, (m.get(t) ?? 0) + 1);
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [favorites]);
+
+  const editingFav = tagEditId
+    ? favorites.find((f) => f.identifier === tagEditId)
+    : undefined;
+
+  const listDocs = showFavorites
+    ? tagFilter
+      ? favorites.filter((f) => (f.tags ?? []).includes(tagFilter))
+      : favorites
+    : docs;
+
+  // Chiudendo i preferiti si azzera il filtro per tag attivo.
+  useEffect(() => {
+    if (!showFavorites) setTagFilter(null);
+  }, [showFavorites]);
 
   // Indica se qualche filtro è attivo (pallino sulla voce Filtri della barra inferiore).
   const filtersActive =
@@ -788,6 +823,36 @@ export default function App() {
             </aside>
 
             <div className="min-w-0">
+              {showFavorites && allTags.length > 0 && (
+                <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={() => setTagFilter(null)}
+                    className={clsx(
+                      "ring-focus rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+                      tagFilter === null
+                        ? "border-gold-400/50 bg-gold-400/15 text-gold-100"
+                        : "border-white/10 text-slate-400 hover:text-slate-200",
+                    )}
+                  >
+                    Tutti <span className="font-mono">{favorites.length}</span>
+                  </button>
+                  {allTags.map(([t, n]) => (
+                    <button
+                      key={t}
+                      onClick={() => setTagFilter((cur) => (cur === t ? null : t))}
+                      className={clsx(
+                        "ring-focus inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+                        tagFilter === t
+                          ? tagChipClass(t)
+                          : "border-white/10 text-slate-400 hover:text-slate-200",
+                      )}
+                      aria-pressed={tagFilter === t}
+                    >
+                      {t} <span className="font-mono opacity-70">{n}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {showHistory ? (
                 <History
                   entries={hist}
@@ -805,10 +870,18 @@ export default function App() {
                 <ErrorNote message={error} />
               ) : listDocs.length === 0 ? (
                 <EmptyState
-                  title={showFavorites ? "Nessun preferito salvato" : "Nessun risultato"}
+                  title={
+                    showFavorites
+                      ? tagFilter
+                        ? "Nessun item con questo tag"
+                        : "Nessun preferito salvato"
+                      : "Nessun risultato"
+                  }
                   hint={
                     showFavorites
-                      ? "Aggiungi item ai preferiti con la stella sulle card."
+                      ? tagFilter
+                        ? "Nessun preferito è associato al tag selezionato. Scegli «Tutti» per vederli tutti."
+                        : "Aggiungi item ai preferiti con la stella sulle card."
                       : "Prova a semplificare la query, a cambiare tipo di media o a rimuovere il filtro sul formato."
                   }
                 />
@@ -833,6 +906,8 @@ export default function App() {
                         onOpen={openItem}
                         favorite={isFavorite(doc.identifier)}
                         onToggleFavorite={toggleFavorite}
+                        tags={showFavorites ? (doc as FavEntry).tags : undefined}
+                        onEditTags={showFavorites ? openTagEditor : undefined}
                       />
                     ))}
                   </div>
@@ -1007,6 +1082,16 @@ export default function App() {
           onClose={closeModal}
         />
       )}
+
+      {/* Editor dei tag personali di un preferito. */}
+      <TagEditor
+        open={Boolean(editingFav)}
+        title={editingFav ? asArray(editingFav.title)[0] || editingFav.identifier : ""}
+        tags={editingFav?.tags ?? []}
+        suggestions={allTags.map(([t]) => t)}
+        onChange={(tags) => editingFav && setItemTags(editingFav.identifier, tags)}
+        onClose={() => setTagEditId(null)}
+      />
     </div>
   );
 }
