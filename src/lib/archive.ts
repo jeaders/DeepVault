@@ -175,6 +175,8 @@ const EXT_MAP: Record<string, FileKind> = {
   zip: "archive", tar: "archive", gz: "archive", bz2: "archive", xz: "archive", rar: "archive",
   "7z": "archive", iso: "archive", cab: "archive", "sit": "archive", "hqx": "archive",
   torrent: "torrent",
+  // Database dei metadati di Internet Archive: binari, mai anteprimabili come testo.
+  sqlite: "binary", db: "binary",
 };
 
 export function fileKind(file: ItemFile): FileKind {
