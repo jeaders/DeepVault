@@ -1,5 +1,6 @@
 import type { FileKind, ItemFile, ItemMetadata, SearchDoc, SearchParams } from "@/types";
 import { idbGet, idbPut } from "@/lib/offline";
+import { reportNetwork } from "@/lib/monitor";
 
 const ADV = "https://archive.org/advancedsearch.php";
 const META = "https://archive.org/metadata";
@@ -25,6 +26,7 @@ async function fetchWithRetry(
         await sleep(400 * 2 ** attempt);
         continue;
       }
+      if (!res.ok) reportNetwork(input, res.status, "archive.org");
       return res;
     } catch (error) {
       if (signal?.aborted) throw error;
@@ -33,6 +35,7 @@ async function fetchWithRetry(
         await sleep(400 * 2 ** attempt);
         continue;
       }
+      reportNetwork(input, 0, "rete non raggiungibile");
       throw error;
     }
   }

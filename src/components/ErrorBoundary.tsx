@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reportError } from "@/lib/monitor";
 
 type Props = { children: ReactNode };
 type State = { error: Error | null };
@@ -16,6 +17,7 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[DeepVault] Errore non gestito:", error, info.componentStack);
+    reportError(error, "render");
   }
 
   private reset = () => this.setState({ error: null });

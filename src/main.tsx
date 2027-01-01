@@ -3,6 +3,11 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { initMonitoring } from "@/lib/monitor";
+
+// Registra i gestori globali di errori prima del render: cattura anche le
+// eccezioni che avvengono durante il bootstrap dell'app.
+initMonitoring();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

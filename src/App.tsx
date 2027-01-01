@@ -24,8 +24,10 @@ import MobileNav, { type MobileTab } from "@/components/MobileNav";
 import Explore from "@/components/Explore";
 import History, { type HistEntry } from "@/components/History";
 import TagEditor from "@/components/TagEditor";
+import Diagnostics from "@/components/Diagnostics";
 import type { CuratedCollection } from "@/lib/collections";
 import { tagChipClass } from "@/lib/tags";
+import { getDiagnostics, subscribeDiagnostics } from "@/lib/monitor";
 import { useIsDesktop, useIsTabletLandscape } from "@/lib/useMediaQuery";
 import { PULL_THRESHOLD, usePullToRefresh } from "@/lib/usePullToRefresh";
 import { EmptyState, ErrorNote, Logo, Skeleton, Spinner } from "@/components/ui";
@@ -94,6 +96,9 @@ export default function App() {
   // Tag dei preferiti: filtro attivo e item attualmente in organizzazione.
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [tagEditId, setTagEditId] = useState<string | null>(null);
+  // Pannello di diagnostica (errori/richieste fallite registrati localmente).
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [diagCount, setDiagCount] = useState(() => getDiagnostics().length);
   const [scrolled, setScrolled] = useState(false);
   const [queryInput, setQueryInput] = useState("");
   const [view, setView] = useState<"grid" | "list">(() =>
@@ -132,6 +137,9 @@ export default function App() {
   useEffect(() => localStorage.setItem(HISTORY_KEY, JSON.stringify(hist)), [hist]);
   useEffect(() => localStorage.setItem(RECENT_KEY, JSON.stringify(recents)), [recents]);
   useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
+
+  // Mantiene aggiornato il contatore degli eventi di diagnostica.
+  useEffect(() => subscribeDiagnostics((items) => setDiagCount(items.length)), []);
 
   // Tiene aggiornato l'indice identifier → doc usato dalla cronologia.
   useEffect(() => {
@@ -1007,12 +1015,19 @@ export default function App() {
             (Advanced Search, Metadata e download). Tutti i contenuti e i diritti appartengono ai
             rispettivi uploaders e ad Internet Archive.
           </p>
-          <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
             {["/ cerca", "F filtri", "V vista", "Esc chiude", "← → file"].map((k) => (
               <kbd key={k} className="rounded-md border border-white/10 bg-white/4 px-2 py-1 font-mono">
                 {k}
               </kbd>
             ))}
+            <button
+              onClick={() => setShowDiagnostics(true)}
+              className="ring-focus rounded-md border border-white/10 bg-white/4 px-2 py-1 font-mono transition hover:text-slate-300"
+              title="Errori e richieste di rete registrati su questo dispositivo"
+            >
+              diagnostica{diagCount > 0 ? ` · ${diagCount}` : ""}
+            </button>
           </div>
         </div>
       </footer>
@@ -1092,6 +1107,9 @@ export default function App() {
         onChange={(tags) => editingFav && setItemTags(editingFav.identifier, tags)}
         onClose={() => setTagEditId(null)}
       />
+
+      {/* Diagnostica: errori e richieste di rete fallite registrati localmente. */}
+      <Diagnostics open={showDiagnostics} onClose={() => setShowDiagnostics(false)} />
     </div>
   );
 }
