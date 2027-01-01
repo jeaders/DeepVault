@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="DeepVault">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3cf7a" />
+      <stop offset="0.55" stop-color="#e29a1c" />
+      <stop offset="1" stop-color="#b87812" />
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.45" />
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#05070c" />
+  <rect x="52" y="52" width="408" height="408" rx="94" fill="url(#gold)" />
+  <rect x="52" y="52" width="408" height="408" rx="94" fill="url(#sheen)" />
+  <g fill="none" stroke="#05070c" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M150 198v-24a16 16 0 0 1 16-16h76l34 34h96a16 16 0 0 1 16 16v128a16 16 0 0 1-16 16H166a16 16 0 0 1-16-16z" />
+    <path d="M214 306h84M256 264v84" />
+  </g>
+</svg>

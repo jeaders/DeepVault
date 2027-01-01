@@ -1,0 +1,28 @@
+{
+  "name": "DeepVault · Internet Archive Explorer",
+  "short_name": "DeepVault",
+  "description": "Esplora Internet Archive e trova qualsiasi file dentro ogni item: anteprima audio, video, immagini, PDF e testo con download diretto.",
+  "lang": "it",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05070c",
+  "theme_color": "#05070c",
+  "categories": ["utilities", "education", "entertainment"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
