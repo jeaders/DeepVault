@@ -148,7 +148,7 @@ export default function SearchBar({
                 <button
                   key={r}
                   type="button"
-                  onMouseDown={() => onSubmit(r)}
+                  onPointerDown={() => onSubmit(r)}
                   className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm text-slate-300 transition hover:bg-white/6 hover:text-white"
                 >
                   <span className="text-slate-500">⏱</span>
@@ -167,7 +167,7 @@ export default function SearchBar({
                 <button
                   key={s.label}
                   type="button"
-                  onMouseDown={() => onSubmit(s.q)}
+                  onPointerDown={() => onSubmit(s.q)}
                   className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm text-slate-300 transition hover:bg-white/6 hover:text-white"
                 >
                   <span className="text-gold-300">✦</span>

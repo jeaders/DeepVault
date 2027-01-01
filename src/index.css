@@ -33,6 +33,19 @@
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Controlli touch: niente ritardo di 300ms sul tap e niente doppio-tap zoom. */
+  button,
+  a,
+  [role="button"],
+  summary,
+  label,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
   }
 
   body {
@@ -244,6 +257,49 @@
 .cv-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 132px;
+}
+
+/* ---------- Mobile & tablet: look & feel nativo ---------- */
+
+/* Lascia spazio alla barra di navigazione inferiore + alla gesture/notch bar. */
+.pb-nav {
+  padding-bottom: calc(6.25rem + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 1024px) {
+  .pb-nav {
+    padding-bottom: 5rem;
+  }
+}
+
+/* Anche l'header rispetta la status bar (notch) quando la PWA è a schermo intero. */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Sui dispositivi touch l'hover non esiste: evita effetti "bloccati" post-tap. */
+@media (pointer: coarse) {
+  .card-hover:hover {
+    transform: none;
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: none;
+  }
+  .ring-focus:focus-visible {
+    box-shadow: 0 0 0 2px rgba(5, 7, 12, 1), 0 0 0 5px rgba(239, 181, 63, 0.8);
+  }
+  /* Controlli rivelati solo all'hover: su touch restano sempre visibili. */
+  .hover-reveal {
+    opacity: 1 !important;
+  }
+}
+
+/* Nella PWA installata il rimbalzo dell'intera pagina rompe il feel nativo. */
+@media (display-mode: standalone) {
+  body {
+    overscroll-behavior-y: none;
+  }
 }
 
 /* Rispetta le preferenze di accessibilità: disattiva animazioni e transizioni. */

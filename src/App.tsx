@@ -18,6 +18,9 @@ import Filters from "@/components/Filters";
 import ResultCard from "@/components/ResultCard";
 import ItemModal from "@/components/ItemModal";
 import SearchBar from "@/components/SearchBar";
+import BottomSheet from "@/components/BottomSheet";
+import MobileNav, { type MobileTab } from "@/components/MobileNav";
+import { useIsDesktop } from "@/lib/useMediaQuery";
 import { EmptyState, ErrorNote, Logo, Skeleton, Spinner } from "@/components/ui";
 
 const DEFAULT_PARAMS: SearchParams = {
@@ -79,11 +82,14 @@ export default function App() {
     localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid",
   );
 
+  const isDesktop = useIsDesktop();
   const sigRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const lastLoadRef = useRef(0);
   const pendingMtRef = useRef<string | null>(null);
+  // true quando il pannello dettaglio è stato aperto con pushState (per il tasto Indietro).
+  const modalPushedRef = useRef(false);
 
   const sig = `${params.query}|${params.mediatype}|${params.format}|${params.language}|${params.collection}|${params.yearFrom}|${params.yearTo}|${params.sort}|${params.rows}`;
 
@@ -96,6 +102,18 @@ export default function App() {
   useEffect(() => localStorage.setItem(FAV_KEY, JSON.stringify(favorites)), [favorites]);
   useEffect(() => localStorage.setItem(RECENT_KEY, JSON.stringify(recents)), [recents]);
   useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
+
+  // Tasto Indietro (Android/browser): chiude il pannello dettaglio invece di uscire.
+  useEffect(() => {
+    const onPop = () => {
+      const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+      modalPushedRef.current = false;
+      setModalId(hash.get("id") ?? null);
+      setModalFile(hash.get("file"));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   // Scorciatoie tastiera globali (ignorate mentre si digita in un campo).
   useEffect(() => {
@@ -248,10 +266,20 @@ export default function App() {
   const openItem = useCallback((id: string) => {
     setModalId(id);
     setModalFile(null);
-    setHashParams({ id, file: null });
+    // pushState: aggiunge una voce di cronologia così il tasto Indietro chiude il pannello.
+    const p = new URLSearchParams(location.hash.replace(/^#/, ""));
+    p.set("id", id);
+    p.delete("file");
+    history.pushState(null, "", `#${p.toString()}`);
+    modalPushedRef.current = true;
   }, []);
 
   const closeModal = useCallback(() => {
+    if (modalPushedRef.current) {
+      modalPushedRef.current = false;
+      history.back(); // il listener popstate chiuderà il pannello e ripristinerà l'URL
+      return;
+    }
     setModalId(null);
     setModalFile(null);
     setHashParams({ id: null, file: null });
@@ -297,6 +325,22 @@ export default function App() {
   const activeType = MEDIA_TYPES.find((m) => m.id === params.mediatype);
 
   const listDocs = showFavorites ? favorites : docs;
+
+  // Indica se qualche filtro è attivo (pallino sulla voce Filtri della barra inferiore).
+  const filtersActive =
+    params.mediatype !== "all" ||
+    Boolean(params.format) ||
+    Boolean(params.language) ||
+    Boolean(params.collection) ||
+    Boolean(params.yearFrom) ||
+    Boolean(params.yearTo);
+
+  // Voce attiva della barra di navigazione inferiore (solo mobile/tablet).
+  const mobileActive: MobileTab | null = showFilters
+    ? "filters"
+    : showFavorites
+      ? "favorites"
+      : "home";
 
   const hashRestore = useRef(false);
   useEffect(() => {
@@ -351,7 +395,7 @@ export default function App() {
       {/* Header */}
       <header
         className={clsx(
-          "sticky top-0 z-40 transition-all duration-300",
+          "safe-top sticky top-0 z-40 transition-all duration-300",
           scrolled || searched
             ? "border-b border-white/8 bg-ink-950/85 backdrop-blur-xl"
             : "border-b border-transparent",
@@ -414,7 +458,7 @@ export default function App() {
           mediatype={params.mediatype}
         />
       ) : (
-        <main className="mx-auto max-w-[1500px] px-4 pb-24 pt-6 sm:px-6">
+        <main className="pb-nav mx-auto max-w-[1500px] px-4 pt-6 sm:px-6">
           {/* Ricerca compatta mobile */}
           <div className="mb-4 md:hidden">
             <SearchBar
@@ -489,7 +533,7 @@ export default function App() {
                   </button>
                 </>
               )}
-              <div className="flex overflow-hidden rounded-xl border border-white/10 bg-white/4">
+              <div className="hidden overflow-hidden rounded-xl border border-white/10 bg-white/4 lg:flex">
                 <button
                   onClick={() => setView("grid")}
                   className={clsx(
@@ -522,15 +566,6 @@ export default function App() {
                   </svg>
                 </button>
               </div>
-              <button
-                onClick={() => setShowFilters((v) => !v)}
-                className="ring-focus flex items-center gap-2 rounded-xl border border-white/10 bg-white/4 px-3 py-2 text-[12px] font-medium text-slate-200 transition hover:border-gold-400/35 lg:hidden"
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-                  <path d="M4 6h16M7 12h10M10 18h4" />
-                </svg>
-                Filtri
-              </button>
               {showFavorites ? (
                 <button
                   onClick={() => setShowFavorites(false)}
@@ -550,7 +585,7 @@ export default function App() {
           </div>
 
           <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
-            <aside className={clsx("lg:block", showFilters ? "block" : "hidden")}>
+            <aside className="hidden lg:block">
               <Filters
                 params={params}
                 setParams={patchParams}
@@ -686,6 +721,57 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Filtri come bottom sheet (mobile/tablet): pattern nativo Material. */}
+      <BottomSheet
+        open={showFilters && !isDesktop}
+        onClose={() => setShowFilters(false)}
+        title="Filtri"
+        footer={
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                resetAll();
+                setShowFilters(false);
+              }}
+              className="ring-focus rounded-xl border border-white/10 bg-white/4 px-4 py-2.5 text-[13px] font-medium text-slate-200 transition active:bg-white/10"
+            >
+              Azzera
+            </button>
+            <button
+              onClick={() => setShowFilters(false)}
+              className="ring-focus btn-gold flex-1 rounded-xl px-4 py-2.5 text-[13px] font-semibold"
+            >
+              Mostra risultati
+            </button>
+          </div>
+        }
+      >
+        <Filters
+          params={params}
+          setParams={patchParams}
+          onApplyQuery={applyQuery}
+          onReset={resetAll}
+          embedded
+        />
+      </BottomSheet>
+
+      {/* Barra di navigazione inferiore: tutte le funzioni principali a portata di pollice. */}
+      {!isDesktop && (searched || showFavorites) && (
+        <MobileNav
+          active={mobileActive}
+          favoritesCount={favorites.length}
+          filtersActive={filtersActive}
+          view={view}
+          onHome={() => {
+            setShowFilters(false);
+            resetAll();
+          }}
+          onFilters={() => setShowFilters(true)}
+          onToggleView={() => setView((v) => (v === "grid" ? "list" : "grid"))}
+          onFavorites={() => setShowFavorites((v) => !v)}
+        />
+      )}
 
       {modalId && (
         <ItemModal

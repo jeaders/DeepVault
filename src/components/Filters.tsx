@@ -8,6 +8,8 @@ type Props = {
   setParams: (patch: Partial<SearchParams>) => void;
   onApplyQuery: (q: string) => void;
   onReset: () => void;
+  /** Quando true il pannello viene mostrato dentro un bottom sheet (mobile/tablet). */
+  embedded?: boolean;
 };
 
 const DECADES = ["1930", "1950", "1970", "1990", "2000", "2010", "2020"];
@@ -39,7 +41,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 const inputCls =
-  "ring-focus w-full rounded-xl border border-white/10 bg-ink-850 px-3 py-2 text-[13px] text-slate-200 outline-none transition focus:border-gold-400/40";
+  "ring-focus w-full rounded-xl border border-white/10 bg-ink-850 px-3 py-2.5 text-[13px] text-slate-200 outline-none transition focus:border-gold-400/40";
 
 /** Costruttore visuale: compone token Solr e li concatena alla query corrente. */
 function QueryBuilder({ query, onApply }: { query: string; onApply: (q: string) => void }) {
@@ -82,7 +84,7 @@ function QueryBuilder({ query, onApply }: { query: string; onApply: (q: string) 
             onClick={add}
             disabled={!value.trim()}
             className={clsx(
-              "ring-focus shrink-0 rounded-xl px-3 py-2 text-[12px] font-semibold transition",
+              "ring-focus shrink-0 rounded-xl px-3.5 py-2.5 text-[12px] font-semibold transition",
               value.trim() ? "btn-gold" : "bg-white/6 text-slate-500",
             )}
           >
@@ -112,18 +114,26 @@ function QueryBuilder({ query, onApply }: { query: string; onApply: (q: string) 
   );
 }
 
-export default function Filters({ params, setParams, onApplyQuery, onReset }: Props) {
+export default function Filters({ params, setParams, onApplyQuery, onReset, embedded }: Props) {
   return (
-    <div className="glass sticky top-[76px] max-h-[calc(100vh-96px)] overflow-y-auto rounded-2xl">
-      <div className="flex items-center justify-between px-4 pt-4">
-        <h2 className="font-display text-sm font-semibold text-white">Filtri</h2>
-        <button
-          onClick={onReset}
-          className="ring-focus rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-white/6 hover:text-rose-300"
-        >
-          Azzera
-        </button>
-      </div>
+    <div
+      className={clsx(
+        embedded
+          ? "pb-2"
+          : "glass sticky top-[76px] max-h-[calc(100dvh-96px)] overflow-y-auto rounded-2xl",
+      )}
+    >
+      {!embedded && (
+        <div className="flex items-center justify-between px-4 pt-4">
+          <h2 className="font-display text-sm font-semibold text-white">Filtri</h2>
+          <button
+            onClick={onReset}
+            className="ring-focus rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-white/6 hover:text-rose-300"
+          >
+            Azzera
+          </button>
+        </div>
+      )}
 
       <Section title="Tipo di media">
         <div className="grid gap-1">
@@ -134,7 +144,7 @@ export default function Filters({ params, setParams, onApplyQuery, onReset }: Pr
                 key={m.id}
                 onClick={() => setParams({ mediatype: m.id, page: 1 })}
                 className={clsx(
-                  "ring-focus flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition",
+                  "ring-focus flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-[13px] transition",
                   active
                     ? "bg-gold-400/12 text-gold-100 ring-1 ring-inset ring-gold-400/30"
                     : "text-slate-400 hover:bg-white/5 hover:text-slate-200",
@@ -227,7 +237,7 @@ export default function Filters({ params, setParams, onApplyQuery, onReset }: Pr
             <button
               key={d}
               onClick={() => setParams({ yearFrom: d, yearTo: String(Number(d) + 9), page: 1 })}
-              className="ring-focus rounded-lg border border-white/8 px-2 py-1 text-[11px] font-medium text-slate-400 transition hover:border-gold-400/35 hover:text-gold-200"
+              className="ring-focus rounded-lg border border-white/8 px-2.5 py-2 text-[11px] font-medium text-slate-400 transition hover:border-gold-400/35 hover:text-gold-200"
             >
               {d}s
             </button>
@@ -256,7 +266,7 @@ export default function Filters({ params, setParams, onApplyQuery, onReset }: Pr
               key={r}
               onClick={() => setParams({ rows: r, page: 1 })}
               className={clsx(
-                "ring-focus flex-1 rounded-lg border px-2 py-1.5 text-[12px] font-semibold transition",
+                "ring-focus flex-1 rounded-lg border px-2 py-2.5 text-[12px] font-semibold transition",
                 params.rows === r
                   ? "border-gold-400/40 bg-gold-400/12 text-gold-100"
                   : "border-white/8 text-slate-400 hover:text-slate-200",

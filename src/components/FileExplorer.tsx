@@ -244,7 +244,7 @@ export default function FileExplorer({
                             href={fileUrl(identifier, f.name, true)}
                             onClick={(e) => e.stopPropagation()}
                             title="Scarica questo file"
-                            className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-500 opacity-0 transition hover:bg-white/10 hover:text-gold-200 group-hover:opacity-100"
+                            className="ring-focus hover-reveal grid h-9 w-9 shrink-0 place-items-center rounded-md text-slate-500 opacity-0 transition hover:bg-white/10 hover:text-gold-200 group-hover:opacity-100"
                           >
                             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
                               <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" />

@@ -184,7 +184,7 @@ function ResultCard({
       <button
         onClick={() => onToggleFavorite(doc)}
         className={clsx(
-          "ring-focus absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-lg border backdrop-blur-md transition",
+          "ring-focus hover-reveal absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-lg border backdrop-blur-md transition",
           favorite
             ? "border-gold-400/50 bg-gold-400/20 text-gold-200"
             : "border-white/10 bg-ink-950/50 text-slate-400 opacity-0 group-hover:opacity-100 hover:text-gold-200",

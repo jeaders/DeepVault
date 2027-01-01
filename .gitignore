@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Documenti privati (non pubblicare su GitHub)
+ROADMAP.md

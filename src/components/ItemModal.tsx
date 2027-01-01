@@ -97,6 +97,27 @@ export default function ItemModal({
   // File iniziale richiesto via deep link: letto una sola volta, alla prima fetch.
   const initialFileRef = useRef(initialFile);
 
+  // Trascinamento del pannello verso il basso per chiuderlo (feel nativo Android).
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragStart = useRef<number | null>(null);
+
+  const onHandleStart = (e: React.TouchEvent) => {
+    dragStart.current = e.touches[0]?.clientY ?? null;
+    setDragging(true);
+  };
+  const onHandleMove = (e: React.TouchEvent) => {
+    if (dragStart.current === null) return;
+    const dy = (e.touches[0]?.clientY ?? dragStart.current) - dragStart.current;
+    setDragY(dy > 0 ? dy : 0);
+  };
+  const onHandleEnd = () => {
+    setDragging(false);
+    if (dragY > 130) onClose();
+    else setDragY(0);
+    dragStart.current = null;
+  };
+
   useEffect(() => {
     const ac = new AbortController();
     setMeta(null);
@@ -284,10 +305,35 @@ export default function ItemModal({
         {/* Info */}
         <div
           className={clsx(
-            "min-h-0 flex-1 overflow-y-auto p-4 pt-2 lg:col-span-2 lg:hidden",
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pt-2 lg:col-span-2 lg:hidden",
             tab === "info" ? "flex flex-col" : "hidden",
           )}
         >
+          {/* Azioni rapide: su mobile i pulsanti dell'header sono compressi, qui sono sempre raggiungibili. */}
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <button
+              onClick={() => void copyShareLink()}
+              className="ring-focus rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-[12.5px] font-medium text-slate-200 transition active:bg-white/10"
+            >
+              {copied ? "Copiato ✓" : "🔗 Copia link"}
+            </button>
+            <a
+              href={detailsUrl(identifier)}
+              target="_blank"
+              rel="noreferrer"
+              className="ring-focus rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-center text-[12.5px] font-medium text-slate-200 transition active:bg-white/10"
+            >
+              Dettagli ↗
+            </a>
+            {torrentUrl && (
+              <a
+                href={torrentUrl}
+                className="ring-focus col-span-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-center text-[12.5px] font-medium text-slate-200 transition active:bg-white/10"
+              >
+                🧲 Scarica il torrent dell'item
+              </a>
+            )}
+          </div>
           {infoPanel}
         </div>
       </div>
@@ -339,10 +385,24 @@ export default function ItemModal({
         aria-modal="true"
         aria-labelledby="item-modal-title"
         tabIndex={-1}
+        style={{
+          transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
+          transition: dragging ? "none" : "transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
         className="pop-in glass flex h-[95vh] w-full max-w-[1500px] flex-col overflow-hidden rounded-t-3xl shadow-panel outline-none sm:h-[92vh] sm:rounded-3xl"
       >
         {/* Header */}
         <div className="relative border-b border-white/8 bg-ink-900/70 px-4 py-3.5 sm:px-5">
+          <div
+            className="ring-focus -mx-1 -mt-1 mb-2 flex cursor-grab touch-none justify-center py-1.5 active:cursor-grabbing lg:hidden"
+            onTouchStart={onHandleStart}
+            onTouchMove={onHandleMove}
+            onTouchEnd={onHandleEnd}
+            onTouchCancel={onHandleEnd}
+            aria-hidden="true"
+          >
+            <div className="h-1.5 w-11 rounded-full bg-white/25" />
+          </div>
           <div className="flex items-start gap-3.5">
             <img
               src={thumbUrl(identifier)}
