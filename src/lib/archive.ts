@@ -78,6 +78,8 @@ export function buildSolrQuery(p: SearchParams): string {
   }
   if (p.mediatype && p.mediatype !== "all") parts.push(`mediatype:${p.mediatype}`);
   if (p.format) parts.push(`format:"${p.format}"`);
+  if (p.language) parts.push(`language:${p.language.replace(/["\s]/g, "")}`);
+  if (p.collection) parts.push(`collection:"${p.collection.replace(/"/g, "")}"`);
   if (p.yearFrom) parts.push(`year:[${p.yearFrom} TO *]`);
   if (p.yearTo) parts.push(`year:[* TO ${p.yearTo}]`);
 

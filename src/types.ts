@@ -53,6 +53,8 @@ export type SearchParams = {
   query: string;
   mediatype: string;
   format: string;
+  language: string;
+  collection: string;
   yearFrom: string;
   yearTo: string;
   sort: string;

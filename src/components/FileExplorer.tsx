@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { clsx } from "clsx";
-import type { ItemFile } from "@/types";
+import type { FileKind, ItemFile } from "@/types";
 import { KIND_ICON, KIND_LABEL, fileKind, fileUrl, formatBytes } from "@/lib/archive";
 
 type SortMode = "name" | "size-desc" | "size-asc" | "format";
@@ -20,6 +20,7 @@ export default function FileExplorer({
 }) {
   const [filter, setFilter] = useState("");
   const [formatFilter, setFormatFilter] = useState("");
+  const [kindFilter, setKindFilter] = useState<FileKind | "">("");
   const [onlyOriginal, setOnlyOriginal] = useState(false);
   const [sort, setSort] = useState<SortMode>("name");
   const [limit, setLimit] = useState(PAGE);
@@ -33,11 +34,21 @@ export default function FileExplorer({
     return [...set.entries()].sort((a, b) => b[1] - a[1]);
   }, [files]);
 
+  const kinds = useMemo(() => {
+    const set = new Map<FileKind, number>();
+    files.forEach((f) => {
+      const k = fileKind(f);
+      set.set(k, (set.get(k) || 0) + 1);
+    });
+    return [...set.entries()].sort((a, b) => b[1] - a[1]);
+  }, [files]);
+
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
     let out = files.filter((f) => {
       if (q && !f.name.toLowerCase().includes(q)) return false;
       if (formatFilter && f.format !== formatFilter) return false;
+      if (kindFilter && fileKind(f) !== kindFilter) return false;
       if (onlyOriginal && f.source !== "original") return false;
       return true;
     });
@@ -49,7 +60,7 @@ export default function FileExplorer({
     };
     out = [...out].sort(cmp[sort]);
     return out;
-  }, [files, filter, formatFilter, onlyOriginal, sort]);
+  }, [files, filter, formatFilter, kindFilter, onlyOriginal, sort]);
 
   const visible = filtered.slice(0, limit);
 
@@ -105,6 +116,21 @@ export default function FileExplorer({
         </div>
 
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <select
+            value={kindFilter}
+            onChange={(e) => {
+              setKindFilter(e.target.value as FileKind | "");
+              setLimit(PAGE);
+            }}
+            className="ring-focus max-w-[46%] flex-1 rounded-lg border border-white/8 bg-ink-900/70 px-2.5 py-1.5 text-[11.5px] text-slate-300 outline-none transition focus:border-gold-400/40"
+          >
+            <option value="">Tutti i tipi</option>
+            {kinds.map(([k, n]) => (
+              <option key={k} value={k}>
+                {KIND_ICON[k]} {KIND_LABEL[k]} ({n})
+              </option>
+            ))}
+          </select>
           <select
             value={formatFilter}
             onChange={(e) => setFormatFilter(e.target.value)}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { clsx } from "clsx";
 import { FORMAT_PRESETS, MEDIA_TYPES, SORTS } from "@/lib/archive";
 import type { SearchParams } from "@/types";
@@ -5,10 +6,28 @@ import type { SearchParams } from "@/types";
 type Props = {
   params: SearchParams;
   setParams: (patch: Partial<SearchParams>) => void;
+  onApplyQuery: (q: string) => void;
   onReset: () => void;
 };
 
 const DECADES = ["1930", "1950", "1970", "1990", "2000", "2010", "2020"];
+
+const BUILDER_FIELDS = [
+  { id: "title", label: "Titolo" },
+  { id: "creator", label: "Autore / Creatore" },
+  { id: "subject", label: "Argomento" },
+  { id: "collection", label: "Collezione" },
+  { id: "language", label: "Lingua" },
+  { id: "year", label: "Anno" },
+];
+
+const LANGUAGES = [
+  ["ita", "Italiano"], ["eng", "Inglese"], ["fra", "Francese"], ["deu", "Tedesco"],
+  ["spa", "Spagnolo"], ["por", "Portoghese"], ["rus", "Russo"], ["jpn", "Giapponese"],
+  ["zho", "Cinese"], ["ara", "Arabo"], ["nld", "Olandese"], ["pol", "Polacco"],
+  ["ell", "Greco"], ["lat", "Latino"], ["hin", "Hindi"], ["kor", "Coreano"],
+  ["swe", "Svedese"], ["ces", "Ceco"], ["dan", "Danese"], ["fin", "Finlandese"],
+] as const;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -19,7 +38,81 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export default function Filters({ params, setParams, onReset }: Props) {
+const inputCls =
+  "ring-focus w-full rounded-xl border border-white/10 bg-ink-850 px-3 py-2 text-[13px] text-slate-200 outline-none transition focus:border-gold-400/40";
+
+/** Costruttore visuale: compone token Solr e li concatena alla query corrente. */
+function QueryBuilder({ query, onApply }: { query: string; onApply: (q: string) => void }) {
+  const [field, setField] = useState("title");
+  const [value, setValue] = useState("");
+
+  const add = () => {
+    const v = value.trim().replace(/"/g, "");
+    if (!v) return;
+    const token = `${field}:"${v}"`;
+    onApply(query.trim() ? `${query.trim()} AND ${token}` : token);
+    setValue("");
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-1.5">
+        <select value={field} onChange={(e) => setField(e.target.value)} className={inputCls}>
+          {BUILDER_FIELDS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <div className="flex gap-1.5">
+          <input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add();
+              }
+            }}
+            placeholder="valore da cercare…"
+            spellCheck={false}
+            className={inputCls}
+          />
+          <button
+            onClick={add}
+            disabled={!value.trim()}
+            className={clsx(
+              "ring-focus shrink-0 rounded-xl px-3 py-2 text-[12px] font-semibold transition",
+              value.trim() ? "btn-gold" : "bg-white/6 text-slate-500",
+            )}
+          >
+            + Aggiungi
+          </button>
+        </div>
+      </div>
+      {query.trim() && (
+        <div className="flex items-center gap-2 rounded-lg border border-white/8 bg-ink-900/60 px-2.5 py-1.5">
+          <code className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-aqua-300/90" title={query}>
+            {query}
+          </code>
+          <button
+            onClick={() => onApply("")}
+            className="ring-focus shrink-0 text-[10.5px] font-medium text-slate-500 transition hover:text-rose-300"
+            title="Svuota la query"
+          >
+            Svuota
+          </button>
+        </div>
+      )}
+      <p className="text-[11px] leading-relaxed text-slate-500">
+        Ogni condizione viene aggiunta alla ricerca con <code className="font-mono text-aqua-300/80">AND</code>. Puoi
+        combinare più campi per query mirate.
+      </p>
+    </div>
+  );
+}
+
+export default function Filters({ params, setParams, onApplyQuery, onReset }: Props) {
   return (
     <div className="glass sticky top-[76px] max-h-[calc(100vh-96px)] overflow-y-auto rounded-2xl">
       <div className="flex items-center justify-between px-4 pt-4">
@@ -56,11 +149,15 @@ export default function Filters({ params, setParams, onReset }: Props) {
         </div>
       </Section>
 
+      <Section title="Costruttore di query">
+        <QueryBuilder query={params.query} onApply={onApplyQuery} />
+      </Section>
+
       <Section title="Formato file">
         <select
           value={params.format}
           onChange={(e) => setParams({ format: e.target.value, page: 1 })}
-          className="ring-focus w-full rounded-xl border border-white/10 bg-ink-850 px-3 py-2 text-[13px] text-slate-200 outline-none transition focus:border-gold-400/40"
+          className={inputCls}
         >
           <option value="">Tutti i formati</option>
           {FORMAT_PRESETS.map((f) => (
@@ -74,6 +171,37 @@ export default function Filters({ params, setParams, onReset }: Props) {
         </p>
       </Section>
 
+      <Section title="Lingua">
+        <input
+          list="dv-languages"
+          value={params.language}
+          onChange={(e) => setParams({ language: e.target.value, page: 1 })}
+          placeholder="Tutte le lingue"
+          spellCheck={false}
+          className={inputCls}
+        />
+        <datalist id="dv-languages">
+          {LANGUAGES.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </datalist>
+      </Section>
+
+      <Section title="Collezione">
+        <input
+          value={params.collection}
+          onChange={(e) => setParams({ collection: e.target.value, page: 1 })}
+          placeholder="es. etree, nasaimages…"
+          spellCheck={false}
+          className={inputCls}
+        />
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          Limita a una collezione di Internet Archive specificandone l'identificativo.
+        </p>
+      </Section>
+
       <Section title="Anno">
         <div className="flex items-center gap-2">
           <input
@@ -82,7 +210,7 @@ export default function Filters({ params, setParams, onReset }: Props) {
             placeholder="da"
             value={params.yearFrom}
             onChange={(e) => setParams({ yearFrom: e.target.value, page: 1 })}
-            className="ring-focus w-full rounded-xl border border-white/10 bg-ink-850 px-3 py-2 text-[13px] text-slate-200 outline-none transition focus:border-gold-400/40"
+            className={inputCls}
           />
           <span className="text-slate-600">–</span>
           <input
@@ -91,7 +219,7 @@ export default function Filters({ params, setParams, onReset }: Props) {
             placeholder="a"
             value={params.yearTo}
             onChange={(e) => setParams({ yearTo: e.target.value, page: 1 })}
-            className="ring-focus w-full rounded-xl border border-white/10 bg-ink-850 px-3 py-2 text-[13px] text-slate-200 outline-none transition focus:border-gold-400/40"
+            className={inputCls}
           />
         </div>
         <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -111,7 +239,7 @@ export default function Filters({ params, setParams, onReset }: Props) {
         <select
           value={params.sort}
           onChange={(e) => setParams({ sort: e.target.value, page: 1 })}
-          className="ring-focus w-full rounded-xl border border-white/10 bg-ink-850 px-3 py-2 text-[13px] text-slate-200 outline-none transition focus:border-gold-400/40"
+          className={inputCls}
         >
           {SORTS.map((s) => (
             <option key={s.id} value={s.id}>

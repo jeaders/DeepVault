@@ -24,6 +24,8 @@ const DEFAULT_PARAMS: SearchParams = {
   query: "",
   mediatype: "all",
   format: "",
+  language: "",
+  collection: "",
   yearFrom: "",
   yearTo: "",
   sort: "-downloads",
@@ -79,7 +81,7 @@ export default function App() {
   const lastLoadRef = useRef(0);
   const pendingMtRef = useRef<string | null>(null);
 
-  const sig = `${params.query}|${params.mediatype}|${params.format}|${params.yearFrom}|${params.yearTo}|${params.sort}|${params.rows}`;
+  const sig = `${params.query}|${params.mediatype}|${params.format}|${params.language}|${params.collection}|${params.yearFrom}|${params.yearTo}|${params.sort}|${params.rows}`;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 260);
@@ -181,6 +183,14 @@ export default function App() {
     setShowFavorites(false);
     setParams((p) => ({ ...p, ...patch, page: 1 }));
   };
+
+  /** Applica una query costruita visivamente (query builder), sincronizzando la barra di ricerca. */
+  const applyQuery = useCallback((q: string) => {
+    setQueryInput(q);
+    setSearched(true);
+    setShowFavorites(false);
+    setParams((p) => ({ ...p, query: q, page: 1 }));
+  }, []);
 
   const resetAll = () => {
     sigRef.current = "";
@@ -410,6 +420,16 @@ export default function App() {
                         {params.format}
                       </span>
                     )}
+                    {params.language && (
+                      <span className="rounded-full bg-white/5 px-2 py-0.5 font-mono text-[11px]">
+                        🌐 {params.language}
+                      </span>
+                    )}
+                    {params.collection && (
+                      <span className="rounded-full bg-white/5 px-2 py-0.5 font-mono text-[11px]">
+                        🗂 {params.collection}
+                      </span>
+                    )}
                     <span className="text-slate-600">·</span>
                     <span>{activeSort?.label}</span>
                   </>
@@ -465,7 +485,12 @@ export default function App() {
 
           <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
             <aside className={clsx("lg:block", showFilters ? "block" : "hidden")}>
-              <Filters params={params} setParams={patchParams} onReset={resetAll} />
+              <Filters
+                params={params}
+                setParams={patchParams}
+                onApplyQuery={applyQuery}
+                onReset={resetAll}
+              />
             </aside>
 
             <div className="min-w-0">
