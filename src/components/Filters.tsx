@@ -19,8 +19,12 @@ const BUILDER_FIELDS = [
   { id: "title", label: "Titolo" },
   { id: "creator", label: "Autore / Creatore" },
   { id: "subject", label: "Argomento" },
+  { id: "description", label: "Descrizione" },
   { id: "collection", label: "Collezione" },
+  { id: "identifier", label: "Identificativo" },
+  { id: "publisher", label: "Editore" },
   { id: "language", label: "Lingua" },
+  { id: "date", label: "Data" },
   { id: "year", label: "Anno" },
 ];
 
