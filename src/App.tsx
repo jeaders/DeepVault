@@ -19,6 +19,7 @@ import ResultCard from "@/components/ResultCard";
 import ItemModal from "@/components/ItemModal";
 import SearchBar from "@/components/SearchBar";
 import BottomSheet from "@/components/BottomSheet";
+import InstallPrompt from "@/components/InstallPrompt";
 import MobileNav, { type MobileTab } from "@/components/MobileNav";
 import { useIsDesktop } from "@/lib/useMediaQuery";
 import { EmptyState, ErrorNote, Logo, Skeleton, Spinner } from "@/components/ui";
@@ -772,6 +773,9 @@ export default function App() {
           onFavorites={() => setShowFavorites((v) => !v)}
         />
       )}
+
+      {/* Invito all'installazione: appare dalla seconda visita sui dispositivi compatibili. */}
+      <InstallPrompt />
 
       {modalId && (
         <ItemModal
